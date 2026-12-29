@@ -1,0 +1,57 @@
+# Project instructions
+
+These rules apply to the `scytalys-profile-form` repository and extend your global rules. Where they differ, follow these local rules.
+
+## Repository layout
+
+- `GLOSSARY.md` defines the domain terms used across code, tests, and documentation.
+- `docs/PROCESS.md` logs planning decisions, workflow steps, and AI tools used.
+- `docs/adr/` holds the Architecture Decision Records for this repository.
+- `src/` contains application source code and tests under the `bulletproof-react` layout.
+- `public/` holds static assets, including `public/mockServiceWorker.js`.
+- `.githooks/` holds tracked Git hooks, including the `pre-push` hook.
+- `.github/workflows/` holds the GitHub Actions CI configuration.
+
+## Git workflow
+
+- Commit directly on `main` without separate git worktrees. This overrides the global worktree rule because the assignment asks for commits on the working branch.
+- The tracked `.githooks/pre-push` hook runs `npm run verify`. Do not push to a remote without explicit user approval.
+
+## Architecture and module boundaries
+
+- Follow the `bulletproof-react` (`apps/react-vite/src/`) folder layout with `src/app`, `src/components`, `src/features/profile`, `src/lib`, `src/testing`, and `src/types`.
+- Keep `npm run check:deps` passing. The rules in `.dependency-cruiser.cjs` block circular dependencies, cross-feature imports, deep imports into feature internals from outside `src/features/`, shared modules importing from features or app, and production code importing test-only modules.
+- Put shared types in `src/types/`, or re-export feature types from `src/features/profile/index.ts`.
+
+## Domain model and architecture decisions
+
+- Use the exact domain terms from `GLOSSARY.md`. Update `GLOSSARY.md` when you add or change a domain term.
+- Follow the decisions in `docs/adr/`:
+  - `0001-partial-updates-with-single-flight-queue.md`
+  - `0002-whole-array-skill-list-sync.md`
+  - `0003-skip-server-conflict-detection.md`
+  - `0004-plain-react-hooks-over-form-library.md`
+- Update `docs/PROCESS.md` when you introduce new tools, workflows, or significant design decisions.
+- Omit internal slash-command names and routing notes from `README.md`, `docs/PROCESS.md`, and other external-facing documentation.
+
+## Stack and runtime behavior
+
+- Use strict TypeScript, React 19, TanStack Query (`@tanstack/react-query`), Tailwind CSS v4, and plain React hooks. Do not add a form library or `effect`.
+- Keep Mock Service Worker (`public/mockServiceWorker.js`) active in development, production, and Docker builds. MSW intercepts `fetch` requests in the browser so the Docker container runs without a separate backend.
+- Start with an empty profile on first visit. Store mock server state and unsaved drafts in `localStorage`.
+
+## Code conventions
+
+- Compute derived values inline or with `useMemo`. Do not mirror props, query data, or form values in `useEffect`.
+- Keep TanStack Query keys in one helper object (for example `profileKeys`) instead of repeating raw key arrays across hooks and tests.
+- Prefer named exports over default exports.
+- In React 19, pass `ref` as a regular prop instead of wrapping components in `forwardRef`.
+- Check runtime and standard library built-ins (such as `crypto.randomUUID` or `AbortSignal`) before writing custom helpers.
+- Write zero comments by default. Add a comment only to explain why a non-obvious rule or concurrency invariant exists.
+
+## Verification and workflow
+
+- During edits, run `npx vitest run <test-file> --bail 1` and `npm run typecheck`.
+- Before the final commit, run `npm run verify && npm run build`. That command runs `typecheck`, `oxlint --deny-warnings`, `check:deps`, Vitest, and the Vite production build.
+- Confirm that test runs actually execute tests instead of passing with zero selected or skipped tests.
+- Build features with `/tdd`. Confirm public test seams with the user first, then implement one failing test and minimal passing slice at a time. Run one combined review pass before the final commit covering spec, standards, and simplicity cuts.

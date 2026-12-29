@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocalStorage, useToggle } from 'usehooks-ts';
+import { Button } from '../../../components/ui/button';
 import { ChevronDownIcon, ChevronUpIcon, RefreshIcon } from '../../../components/ui/icons';
 import {
   getNetworkSimulatorConfig,
@@ -37,11 +38,11 @@ export function NetworkSimulatorBar() {
     >
       <div className="mx-auto max-w-3xl px-4 py-2.5">
         <div className="flex items-center justify-between">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-expanded={isOpen}
+            tooltip={isOpen ? 'Hide network simulator controls' : 'Show network simulator controls'}
             onClick={toggleOpen}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#32324D] hover:text-[#4945FF] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20"
           >
             {isOpen ? (
               <ChevronDownIcon className="h-3.5 w-3.5" />
@@ -49,7 +50,7 @@ export function NetworkSimulatorBar() {
               <ChevronUpIcon className="h-3.5 w-3.5" />
             )}
             Network Simulator
-          </button>
+          </Button>
           <span className="text-xs text-[#666687]">
             {config.minLatencyMs}-{config.maxLatencyMs}ms,{' '}
             {config.forceFailure ? 'forcing errors' : `${Math.round(config.errorRate * 100)}% error rate`}
@@ -128,14 +129,15 @@ export function NetworkSimulatorBar() {
                 </label>
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
+                tooltip="Clear mock server data and local draft, then reload"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDCE4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#32324D] transition-colors hover:bg-[#F6F6F9] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20"
               >
                 <RefreshIcon className="h-3.5 w-3.5" />
                 Reset server and draft
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}

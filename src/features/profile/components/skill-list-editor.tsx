@@ -1,4 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent } from 'react';
+import { Button } from '../../../components/ui/button';
+import { IconButton } from '../../../components/ui/icon-button';
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -119,14 +121,14 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
             }`}
           />
         </div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          tooltip="Add this skill to your list"
           onClick={handleAddSkill}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[#4945FF] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#3A36E0] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/30"
         >
           <PlusIcon className="h-3.5 w-3.5" />
           Add skill
-        </button>
+        </Button>
       </div>
 
       {inputError ? (
@@ -167,35 +169,30 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
               </div>
 
               <div className="flex items-center gap-1">
-                <button
-                  type="button"
+                <IconButton
                   onClick={() => handleMove(index, -1)}
                   disabled={index === 0}
-                  title="Move up"
-                  aria-label={`Move ${skill.label} up`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-[#666687] transition-colors hover:border-[#DCDCE4] hover:bg-white hover:text-[#32324D] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20 disabled:pointer-events-none disabled:opacity-35"
+                  label={`Move ${skill.label} up`}
+                  tooltip="Move up"
                 >
                   <ChevronUpIcon className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={() => handleMove(index, 1)}
                   disabled={index === skills.length - 1}
-                  title="Move down"
-                  aria-label={`Move ${skill.label} down`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-[#666687] transition-colors hover:border-[#DCDCE4] hover:bg-white hover:text-[#32324D] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20 disabled:pointer-events-none disabled:opacity-35"
+                  label={`Move ${skill.label} down`}
+                  tooltip="Move down"
                 >
                   <ChevronDownIcon className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
+                  variant="danger"
                   onClick={() => handleRemove(skill.id)}
-                  title="Remove"
-                  aria-label={`Remove ${skill.label}`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-[#666687] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
+                  label={`Remove ${skill.label}`}
+                  tooltip="Remove"
                 >
                   <TrashIcon className="h-4 w-4" />
-                </button>
+                </IconButton>
               </div>
             </li>
           ))}

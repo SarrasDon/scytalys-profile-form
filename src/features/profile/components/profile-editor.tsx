@@ -1,3 +1,4 @@
+import { Button } from '../../../components/ui/button';
 import { RefreshIcon } from '../../../components/ui/icons';
 import { Select } from '../../../components/ui/select';
 import { COUNTRIES } from '../../../types/profile';
@@ -114,14 +115,15 @@ export function ProfileEditor() {
             </span>
 
             {saveState.status === 'error' ? (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
+                tooltip="Retry saving pending changes"
                 onClick={retryNow}
-                className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600/30"
               >
                 <RefreshIcon className="h-3.5 w-3.5" />
                 Retry now
-              </button>
+              </Button>
             ) : null}
           </div>
         </header>

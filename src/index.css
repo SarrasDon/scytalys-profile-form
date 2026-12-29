@@ -14,4 +14,11 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  input[type="checkbox"]:not(:disabled),
+  input[type="range"]:not(:disabled) {
+    cursor: pointer;
+  }
 }

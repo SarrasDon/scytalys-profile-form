@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test, vi } from 'vitest';
+import { TooltipProvider } from '../../../components/ui/tooltip';
 import { createQueryClient } from '../../../lib/react-query';
 import { patchMockServerProfile } from '../../../testing/mocks/db';
 import { server } from '../../../testing/mocks/server';
@@ -13,7 +14,9 @@ function renderProfileEditor() {
   const queryClient = createQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
-      <ProfileEditor />
+      <TooltipProvider>
+        <ProfileEditor />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
 }
@@ -239,6 +242,8 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(fullNameInput).toHaveValue('Ada Lovelace');
 
     const retryButton = screen.getByRole('button', { name: /retry now/i });
+    fireEvent.focus(retryButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Retry saving pending changes');
     fireEvent.click(retryButton);
 
     await waitFor(() => {
@@ -566,5 +571,50 @@ describe('ProfileEditor debounced auto-save and validation', () => {
         },
       ]);
     });
+  });
+
+  test('shows accessible tooltips on skill icon-buttons without native title attributes', async () => {
+    patchMockServerProfile({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+
+    renderProfileEditor();
+    const moveUpButton = await screen.findByRole('button', { name: /move typescript up/i });
+    const moveDownButton = screen.getByRole('button', { name: /move react down/i });
+    const removeButton = screen.getByRole('button', { name: /remove react/i });
+
+    expect(moveUpButton).not.toHaveAttribute('title');
+    expect(moveDownButton).not.toHaveAttribute('title');
+    expect(removeButton).not.toHaveAttribute('title');
+
+    fireEvent.focus(moveUpButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Move up');
+
+    fireEvent.blur(moveUpButton);
+    fireEvent.focus(removeButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove');
+  });
+
+  test('shows tooltips on action buttons including Network Simulator controls', async () => {
+    renderProfileEditor();
+    const addSkillButton = await screen.findByRole('button', { name: /^add skill$/i });
+
+    fireEvent.focus(addSkillButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add this skill to your list');
+    fireEvent.blur(addSkillButton);
+
+    const simulatorToggle = screen.getByRole('button', { name: /network simulator/i });
+    fireEvent.focus(simulatorToggle);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show network simulator controls');
+
+    fireEvent.click(simulatorToggle);
+    const resetButton = screen.getByRole('button', { name: /reset server and draft/i });
+    fireEvent.focus(resetButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Clear mock server data and local draft, then reload',
+    );
   });
 });

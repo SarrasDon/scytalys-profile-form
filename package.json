@@ -12,6 +12,7 @@
     "check:deps": "depcruise src --validate --config .dependency-cruiser.cjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run check:deps && npm test",
     "prepare": "git config core.hooksPath .githooks || true"
   },
@@ -26,6 +27,7 @@
     "usehooks-ts": "^3.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.0.9",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",

@@ -24,7 +24,8 @@ We worked through the design in short interview rounds before writing code.
 - Project structure follows `alan2207/bulletproof-react` with `src/app`, `src/components/ui`, `src/config`, `src/features/profile`, `src/lib`, and `src/testing/mocks`.
 - Type checking uses strict TypeScript flags without the `effect` library, avoiding overlap with TanStack Query.
 - A tracked `pre-push` hook runs `npm run verify` before pushes. That command runs `typecheck`, `lint`, `check:deps`, and `test`. The `check:deps` script uses `dependency-cruiser` to enforce unidirectional module boundaries and block circular dependencies.
-- GitHub Actions runs `npm run verify`, `npm run build`, and `docker build` on pushes to `main` and pull requests.
+- Browser end-to-end tests live in `e2e/profile-form.spec.ts` and run in Chromium with Playwright (`npm run test:e2e`) against `vite preview` serving the production build. They stay outside `npm run verify` and `.githooks/pre-push` so local pushes stay fast and do not need a browser binary.
+- GitHub Actions runs `npm run verify`, `npm run build`, Chromium installation with Playwright, `npm run test:e2e`, and `docker build` on pushes to `main` and pull requests.
 - A multi-stage Dockerfile builds the Vite bundle in Node 22 and serves static assets, including Mock Service Worker, from unprivileged Nginx on port 8080.
 
 ## Workflow and skills used
@@ -39,4 +40,4 @@ We worked through the design in short interview rounds before writing code.
 ## Tools
 
 - Antigravity coding agent (Google DeepMind) with Gemini models for planning, interviewing, project setup, implementation, and review.
-- Vite, React 19, strict TypeScript, Tailwind CSS v4, TanStack Query v5, `usehooks-ts`, `@radix-ui/react-tooltip`, Mock Service Worker v2, Vitest, Testing Library, `oxlint`, and `dependency-cruiser`.
+- Vite, React 19, strict TypeScript, Tailwind CSS v4, TanStack Query v5, `usehooks-ts`, `@radix-ui/react-tooltip`, Mock Service Worker v2, Vitest, Testing Library, Playwright, `oxlint`, and `dependency-cruiser`.

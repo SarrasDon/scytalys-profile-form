@@ -6,12 +6,9 @@ import {
   setNetworkSimulatorConfig,
   type NetworkSimulatorConfig,
 } from '../../../testing/mocks/db';
+import { clearDraft } from '../model/draft-storage';
 
-interface NetworkSimulatorBarProps {
-  onResetAll: () => Promise<void>;
-}
-
-export function NetworkSimulatorBar({ onResetAll }: NetworkSimulatorBarProps) {
+export function NetworkSimulatorBar() {
   const [isOpen, setIsOpen] = useState(false);
   const [config, setConfig] = useState<NetworkSimulatorConfig>(() => getNetworkSimulatorConfig());
 
@@ -20,9 +17,10 @@ export function NetworkSimulatorBar({ onResetAll }: NetworkSimulatorBarProps) {
     setConfig(next);
   };
 
-  const handleReset = async () => {
+  const handleReset = () => {
     resetMockServerProfile();
-    await onResetAll();
+    clearDraft();
+    window.location.reload();
   };
 
   return (
@@ -125,7 +123,7 @@ export function NetworkSimulatorBar({ onResetAll }: NetworkSimulatorBarProps) {
 
               <button
                 type="button"
-                onClick={() => void handleReset()}
+                onClick={handleReset}
                 className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDCE4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#32324D] transition-colors hover:bg-[#F6F6F9] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20"
               >
                 <RefreshIcon className="h-3.5 w-3.5" />

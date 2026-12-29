@@ -3,25 +3,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EMPTY_PROFILE,
   PROFILE_FIELDS,
-  type FieldRevisions,
   type PartialUpdate,
   type Profile,
   type ProfileField,
 } from '../../../types/profile';
 import { fetchProfile, patchProfile, profileKeys } from '../api/profile-api';
-import { clearDraft, readDraft, writeDraft } from '../model/draft-storage';
+import { readDraft, writeDraft } from '../model/draft-storage';
 import {
-  applyProfileOverrides,
-  areProfileFieldValuesEqual,
   buildPartialUpdate,
-  confirmSavedRevisions,
-  createZeroFieldRevisions,
-  pruneConfirmedOverrides,
+  commitSavedPatch,
+  createSyncState,
+  mergeProfile,
   pruneMatchingOverrides,
+  recordFieldEdit,
+  type SyncState,
 } from '../model/sync-state';
 import { validateProfileField } from '../model/validation';
 
-export type SaveStatus = 'idle' | 'saving' | 'retrying' | 'saved' | 'error';
+export type SaveState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'saving' }
+  | { readonly status: 'retrying'; readonly retryAttempt: number }
+  | { readonly status: 'saved' }
+  | { readonly status: 'error' };
 
 const TEXT_DEBOUNCE_MS = 500;
 const DISCRETE_DEBOUNCE_MS = 150;
@@ -29,43 +33,21 @@ export const RETRY_COUNT = 3;
 
 const TEXT_FIELDS = new Set<ProfileField>(['fullName', 'email', 'phone', 'bio']);
 
-interface PatchRequest {
-  readonly patch: PartialUpdate;
-  readonly generation: number;
-  readonly signal: AbortSignal;
-}
-
-function createInitialEditRevisions(draft: PartialUpdate): FieldRevisions {
-  const revisions = createZeroFieldRevisions();
-  for (const field of PROFILE_FIELDS) {
-    if (field in draft) {
-      revisions[field] = 1;
-    }
-  }
-  return revisions;
-}
-
 export function useProfileAutoSave() {
   const queryClient = useQueryClient();
 
-  const [initialDraft] = useState<PartialUpdate>(() => readDraft() ?? {});
-  const [localOverrides, setLocalOverrides] = useState<PartialUpdate>(initialDraft);
+  const [initialSyncState] = useState<SyncState>(() => createSyncState(readDraft() ?? {}));
+  const [overrides, setOverrides] = useState<PartialUpdate>(initialSyncState.overrides);
   const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({});
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
-  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [isRestoringDraft, setIsRestoringDraft] = useState(
-    () => Object.keys(initialDraft).length > 0,
+    () => Object.keys(initialSyncState.overrides).length > 0,
   );
 
-  const editRevisionsRef = useRef<FieldRevisions>(createInitialEditRevisions(initialDraft));
-  const savedRevisionsRef = useRef<FieldRevisions>(createZeroFieldRevisions());
-  const localOverridesRef = useRef<PartialUpdate>(localOverrides);
-  const inFlightRef = useRef(false);
-  const pendingFlushRef = useRef(false);
+  const syncStateRef = useRef<SyncState>(initialSyncState);
+  const flightRef = useRef({ inFlight: false, queued: false });
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const restoredOnceRef = useRef(false);
-  const resetGenerationRef = useRef(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const hasRestoredRef = useRef(false);
 
   const profileQuery = useQuery({
     queryKey: profileKeys.detail(),
@@ -75,145 +57,94 @@ export function useProfileAutoSave() {
   const serverProfile = profileQuery.data ?? EMPTY_PROFILE;
   const serverProfileRef = useRef<Profile>(serverProfile);
   serverProfileRef.current = serverProfile;
-  localOverridesRef.current = localOverrides;
 
   const profile = useMemo<Profile>(
-    () => applyProfileOverrides(serverProfile, localOverrides),
-    [serverProfile, localOverrides],
+    () => mergeProfile(serverProfile, overrides),
+    [serverProfile, overrides],
   );
 
-  const patchMutation = useMutation({
-    mutationFn: ({ patch, signal }: PatchRequest) => patchProfile(patch, signal),
-    retry: (failureCount, error) => {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'name' in error &&
-        error.name === 'AbortError'
-      ) {
+  const { mutateAsync } = useMutation({
+    mutationFn: patchProfile,
+    retry: (failureCount) => {
+      if (failureCount >= RETRY_COUNT) {
         return false;
       }
-      if (failureCount < RETRY_COUNT) {
-        setRetryAttempt(failureCount + 1);
-        setSaveStatus('retrying');
-        return true;
-      }
-      return false;
+      setSaveState({ status: 'retrying', retryAttempt: failureCount + 1 });
+      return true;
     },
     retryDelay: (attemptIndex) => 1000 * 2 ** attemptIndex,
-    onSuccess: (updatedProfile, variables) => {
-      if (variables.generation !== resetGenerationRef.current) {
-        return;
-      }
+    onSuccess: (updatedProfile) => {
       queryClient.setQueryData(profileKeys.detail(), updatedProfile);
     },
   });
 
-  const mutateAsyncRef = useRef(patchMutation.mutateAsync);
-  mutateAsyncRef.current = patchMutation.mutateAsync;
+  const applySyncState = useCallback((next: SyncState) => {
+    syncStateRef.current = next;
+    setOverrides(next.overrides);
+    writeDraft(next.overrides);
+  }, []);
 
-  const computeCurrentProfile = useCallback(
-    (): Profile => applyProfileOverrides(serverProfileRef.current, localOverridesRef.current),
-    [],
-  );
+  const clearDebounceTimer = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
 
   const flush = useCallback(async (): Promise<void> => {
-    if (inFlightRef.current) {
-      pendingFlushRef.current = true;
+    const flight = flightRef.current;
+    if (flight.inFlight) {
+      flight.queued = true;
       return;
     }
 
-    const { patch, sentRevisions } = buildPartialUpdate({
-      current: computeCurrentProfile(),
-      serverProfile: serverProfileRef.current,
-      editRevisions: editRevisionsRef.current,
-      savedRevisions: savedRevisionsRef.current,
-    });
+    const { patch, sentRevisions } = buildPartialUpdate(
+      syncStateRef.current,
+      serverProfileRef.current,
+    );
 
     if (Object.keys(patch).length === 0) {
-      const remainingOverrides = pruneMatchingOverrides(
-        localOverridesRef.current,
-        serverProfileRef.current,
-      );
-      if (Object.keys(remainingOverrides).length !== Object.keys(localOverridesRef.current).length) {
-        localOverridesRef.current = remainingOverrides;
-        setLocalOverrides(remainingOverrides);
-        writeDraft(remainingOverrides);
+      const pruned = pruneMatchingOverrides(syncStateRef.current, serverProfileRef.current);
+      if (pruned !== syncStateRef.current) {
+        applySyncState(pruned);
       }
-      if (Object.keys(remainingOverrides).length === 0) {
-        setRetryAttempt(0);
-        setSaveStatus('idle');
+      if (Object.keys(pruned.overrides).length === 0) {
+        setSaveState({ status: 'idle' });
       }
       return;
     }
 
-    const generation = resetGenerationRef.current;
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    inFlightRef.current = true;
-    setRetryAttempt(0);
-    setSaveStatus('saving');
+    flight.inFlight = true;
+    setSaveState({ status: 'saving' });
 
     try {
-      const updated = await mutateAsyncRef.current({
-        patch,
-        generation,
-        signal: controller.signal,
-      });
-
-      if (generation !== resetGenerationRef.current) {
-        return;
-      }
-
-      abortControllerRef.current = null;
+      const updated = await mutateAsync(patch);
+      flight.inFlight = false;
       serverProfileRef.current = updated;
-      savedRevisionsRef.current = confirmSavedRevisions(savedRevisionsRef.current, sentRevisions);
+      applySyncState(commitSavedPatch(syncStateRef.current, sentRevisions));
 
-      // Keep local overrides for any field edited again while this request was in flight.
-      const remainingOverrides = pruneConfirmedOverrides(
-        localOverridesRef.current,
-        editRevisionsRef.current,
-        savedRevisionsRef.current,
-      );
+      const hasMoreToSend =
+        flight.queued ||
+        Object.keys(buildPartialUpdate(syncStateRef.current, updated).patch).length > 0;
 
-      localOverridesRef.current = remainingOverrides;
-      setLocalOverrides(remainingOverrides);
-      writeDraft(remainingOverrides);
-
-      inFlightRef.current = false;
-
-      const nextCheck = buildPartialUpdate({
-        current: computeCurrentProfile(),
-        serverProfile: serverProfileRef.current,
-        editRevisions: editRevisionsRef.current,
-        savedRevisions: savedRevisionsRef.current,
-      });
-
-      if (pendingFlushRef.current || Object.keys(nextCheck.patch).length > 0) {
-        pendingFlushRef.current = false;
+      if (hasMoreToSend) {
+        flight.queued = false;
         void flush();
       } else {
-        setRetryAttempt(0);
-        setSaveStatus('saved');
+        setSaveState({ status: 'saved' });
       }
     } catch {
-      if (generation !== resetGenerationRef.current) {
-        return;
-      }
-      abortControllerRef.current = null;
-      inFlightRef.current = false;
-      pendingFlushRef.current = false;
-      setRetryAttempt(0);
-      setSaveStatus('error');
+      flight.inFlight = false;
+      flight.queued = false;
+      setSaveState({ status: 'error' });
     }
-  }, [computeCurrentProfile]);
+  }, [applySyncState, mutateAsync]);
 
   useEffect(() => {
-    if (!profileQuery.isSuccess || restoredOnceRef.current) {
+    if (!profileQuery.isSuccess || hasRestoredRef.current) {
       return;
     }
-    restoredOnceRef.current = true;
+    hasRestoredRef.current = true;
 
     if (!isRestoringDraft) {
       return;
@@ -231,52 +162,28 @@ export function useProfileAutoSave() {
     };
   }, [profileQuery.isSuccess, isRestoringDraft, flush]);
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      abortControllerRef.current?.abort();
-    };
-  }, []);
+  useEffect(() => clearDebounceTimer, [clearDebounceTimer]);
 
-  const scheduleFlush = useCallback(
-    (delayMs: number) => {
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current);
-      }
+  const updateField = useCallback(
+    <K extends ProfileField>(field: K, value: Profile[K]) => {
+      applySyncState(
+        recordFieldEdit(
+          syncStateRef.current,
+          field,
+          value,
+          serverProfileRef.current,
+          flightRef.current.inFlight,
+        ),
+      );
+
+      clearDebounceTimer();
+      const delayMs = TEXT_FIELDS.has(field) ? TEXT_DEBOUNCE_MS : DISCRETE_DEBOUNCE_MS;
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null;
         void flush();
       }, delayMs);
     },
-    [flush],
-  );
-
-  const updateField = useCallback(
-    <K extends ProfileField>(field: K, value: Profile[K]) => {
-      editRevisionsRef.current = {
-        ...editRevisionsRef.current,
-        [field]: editRevisionsRef.current[field] + 1,
-      };
-
-      const nextOverrides: PartialUpdate = { ...localOverridesRef.current };
-      if (
-        !inFlightRef.current &&
-        areProfileFieldValuesEqual(field, value, serverProfileRef.current[field])
-      ) {
-        delete nextOverrides[field];
-      } else {
-        nextOverrides[field] = value;
-      }
-      localOverridesRef.current = nextOverrides;
-      setLocalOverrides(nextOverrides);
-      writeDraft(nextOverrides);
-
-      const delayMs = TEXT_FIELDS.has(field) ? TEXT_DEBOUNCE_MS : DISCRETE_DEBOUNCE_MS;
-      scheduleFlush(delayMs);
-    },
-    [scheduleFlush],
+    [applySyncState, clearDebounceTimer, flush],
   );
 
   const markFieldTouched = useCallback((field: ProfileField) => {
@@ -284,34 +191,9 @@ export function useProfileAutoSave() {
   }, []);
 
   const retryNow = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
+    clearDebounceTimer();
     void flush();
-  }, [flush]);
-
-  const resetLocalState = useCallback(async () => {
-    resetGenerationRef.current += 1;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-    inFlightRef.current = false;
-    pendingFlushRef.current = false;
-    editRevisionsRef.current = createZeroFieldRevisions();
-    savedRevisionsRef.current = createZeroFieldRevisions();
-    localOverridesRef.current = {};
-    setLocalOverrides({});
-    setTouched({});
-    setSaveStatus('idle');
-    setRetryAttempt(0);
-    setIsRestoringDraft(false);
-    clearDraft();
-    await queryClient.invalidateQueries({ queryKey: profileKeys.detail() });
-  }, [queryClient]);
+  }, [clearDebounceTimer, flush]);
 
   const fieldErrors = useMemo(() => {
     const errors: Partial<Record<ProfileField, string>> = {};
@@ -330,14 +212,12 @@ export function useProfileAutoSave() {
   return {
     profile,
     fieldErrors,
-    saveStatus,
-    retryAttempt,
+    saveState,
     isLoading: profileQuery.isLoading,
     isLoadError: profileQuery.isError,
     isRestoringDraft,
     updateField,
     markFieldTouched,
     retryNow,
-    resetLocalState,
   };
 }

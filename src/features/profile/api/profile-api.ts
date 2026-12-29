@@ -18,27 +18,15 @@ export async function fetchProfile(): Promise<Profile> {
   return (await response.json()) as Profile;
 }
 
-export async function patchProfile(
-  patch: PartialUpdate,
-  signal?: AbortSignal,
-): Promise<Profile> {
-  const init: RequestInit = {
+export async function patchProfile(patch: PartialUpdate): Promise<Profile> {
+  const response = await fetch('/api/profile', {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
     body: JSON.stringify(patch),
-  };
-  if (signal !== undefined) {
-    init.signal = signal;
-  }
-
-  const response = await fetch('/api/profile', init);
-
-  if (signal?.aborted) {
-    throw new DOMException('Request aborted', 'AbortError');
-  }
+  });
 
   if (!response.ok) {
     throw new Error(`Failed to save profile (${response.status}).`);

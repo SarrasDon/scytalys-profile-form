@@ -1,19 +1,19 @@
 import { RefreshIcon } from '../../../components/ui/icons';
 import { Select } from '../../../components/ui/select';
 import { COUNTRIES } from '../../../types/profile';
-import { RETRY_COUNT, useProfileAutoSave, type SaveStatus } from '../hooks/use-profile-auto-save';
+import { RETRY_COUNT, useProfileAutoSave, type SaveState } from '../hooks/use-profile-auto-save';
 import { MAX_BIO_LENGTH } from '../model/validation';
 import { NetworkSimulatorBar } from './network-simulator-bar';
 import { SkillListEditor } from './skill-list-editor';
 
-function formatSaveStatus(status: SaveStatus, retryAttempt: number): string {
-  switch (status) {
+function formatSaveStatus(saveState: SaveState): string {
+  switch (saveState.status) {
     case 'idle':
       return 'All changes saved';
     case 'saving':
       return 'Saving...';
     case 'retrying':
-      return `Retrying save (${retryAttempt}/${RETRY_COUNT})...`;
+      return `Retrying save (${saveState.retryAttempt}/${RETRY_COUNT})...`;
     case 'saved':
       return 'Saved';
     case 'error':
@@ -37,15 +37,13 @@ export function ProfileEditor() {
   const {
     profile,
     fieldErrors,
-    saveStatus,
-    retryAttempt,
+    saveState,
     isLoading,
     isLoadError,
     isRestoringDraft,
     updateField,
     markFieldTouched,
     retryNow,
-    resetLocalState,
   } = useProfileAutoSave();
 
   if (isLoading) {
@@ -79,12 +77,12 @@ export function ProfileEditor() {
   }
 
   const statusTone =
-    saveStatus === 'error'
+    saveState.status === 'error'
       ? {
           pill: 'border-red-200 bg-red-50 text-red-700',
           dot: 'bg-red-600',
         }
-      : saveStatus === 'saving' || saveStatus === 'retrying'
+      : saveState.status === 'saving' || saveState.status === 'retrying'
         ? {
             pill: 'border-amber-200 bg-amber-50 text-amber-800',
             dot: 'bg-amber-500',
@@ -112,10 +110,10 @@ export function ProfileEditor() {
               className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${statusTone.pill}`}
             >
               <span aria-hidden="true" className={`h-2 w-2 rounded-full ${statusTone.dot}`} />
-              {formatSaveStatus(saveStatus, retryAttempt)}
+              {formatSaveStatus(saveState)}
             </span>
 
-            {saveStatus === 'error' ? (
+            {saveState.status === 'error' ? (
               <button
                 type="button"
                 onClick={retryNow}
@@ -367,7 +365,7 @@ export function ProfileEditor() {
         </section>
       </main>
 
-      <NetworkSimulatorBar onResetAll={resetLocalState} />
+      <NetworkSimulatorBar />
     </div>
   );
 }

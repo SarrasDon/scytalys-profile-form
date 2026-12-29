@@ -19,7 +19,8 @@ We worked through the design in short interview rounds before writing code.
 - Failed saves retry automatically up to 3 times through TanStack Query with exponential backoff of 1s, 2s, and 4s. A manual Retry now button appears only after all retries fail, and unsaved local edits stay intact.
 - Unsaved edits persist in `localStorage` across page reloads. When the page reloads with a saved draft, the app shows a brief full-page restoring screen while valid draft fields sync to the server.
 - We skipped server conflict detection and a recovery banner because they add unnecessary complexity to a single-user profile form.
-- A collapsed Network Simulator bar at the bottom of the page lets reviewers adjust latency between 300ms and 800ms, set an error rate, force failures, and reset server and draft state without editing code.
+- A collapsed Network Simulator bar at the bottom of the page lets reviewers adjust latency between 300ms and 800ms, set an error rate, force failures, and reset server and draft state without editing code. Clicking Reset clears both `localStorage` keys and reloads the page so the auto-save hook does not need in-place reset, abort, or generation-tracking logic.
+- Pure sync transitions (`SyncState`) live in `sync-state.ts`, while `use-profile-auto-save.ts` coordinates React state, a discriminated `SaveState` union, debouncing, and the single-flight queue.
 - Project structure follows `alan2207/bulletproof-react` with `src/app`, `src/components/ui`, `src/config`, `src/features/profile`, `src/lib`, and `src/testing/mocks`.
 - Type checking uses strict TypeScript flags without the `effect` library, avoiding overlap with TanStack Query.
 - A tracked `pre-push` hook runs `npm run verify` before pushes. That command runs `typecheck`, `lint`, `check:deps`, and `test`. The `check:deps` script uses `dependency-cruiser` to enforce unidirectional module boundaries and block circular dependencies.

@@ -349,7 +349,8 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByLabelText(/email/i)).toHaveValue('bad-email');
   });
 
-  test('starts with a collapsed Network Simulator bar that can reset server and draft state', async () => {
+  test('starts with a collapsed Network Simulator bar that clears server and draft storage', async () => {
+    patchMockServerProfile({ fullName: 'Ada Lovelace' });
     renderProfileEditor();
     await screen.findByLabelText(/full name/i);
 
@@ -362,14 +363,12 @@ describe('ProfileEditor debounced auto-save and validation', () => {
 
     const fullNameInput = screen.getByLabelText(/full name/i);
     fireEvent.change(fullNameInput, { target: { value: 'Alan Turing' } });
-    expect(fullNameInput).toHaveValue('Alan Turing');
+    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toContain('Alan Turing');
 
     fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByLabelText(/full name/i)).toHaveValue('');
-    });
     expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem('scytalys:mock-server:profile')).toBeNull();
   });
 
   test('selects a country with keyboard navigation and auto-saves it', async () => {
@@ -400,48 +399,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       expect(patches).toEqual([{ country: 'CA' }]);
     });
     expect(countrySelect).toHaveTextContent('Canada');
-  });
-
-  test('ignores a late save response if the user resets while a save is in flight', async () => {
-    let releaseFirstPatch: (() => void) | null = null;
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        await new Promise<void>((resolve) => {
-          releaseFirstPatch = resolve;
-        });
-        if (request.signal.aborted) {
-          return new HttpResponse(null, { status: 499 });
-        }
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /network simulator/i }));
-    fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
-
-    act(() => {
-      releaseFirstPatch?.();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/full name/i)).toHaveValue('');
-    });
-    expect(screen.getByRole('status')).toHaveTextContent(/all changes saved/i);
   });
 
   test('clears the error status when the user reverts a failed edit to the saved value', async () => {

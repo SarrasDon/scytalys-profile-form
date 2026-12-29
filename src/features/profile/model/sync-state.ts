@@ -8,7 +8,18 @@ import {
 } from '../../../types/profile';
 import { validateProfileField } from './validation';
 
-export function createZeroFieldRevisions(): FieldRevisions {
+export interface SyncState {
+  readonly overrides: PartialUpdate;
+  readonly editRevisions: FieldRevisions;
+  readonly savedRevisions: FieldRevisions;
+}
+
+export interface PartialUpdateResult {
+  readonly patch: PartialUpdate;
+  readonly sentRevisions: Partial<FieldRevisions>;
+}
+
+function createZeroRevisions(): FieldRevisions {
   return {
     fullName: 0,
     email: 0,
@@ -21,67 +32,7 @@ export function createZeroFieldRevisions(): FieldRevisions {
   };
 }
 
-function areSkillsEqual(a: readonly Skill[], b: readonly Skill[]): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  return a.every((skill, index) => {
-    const other = b[index];
-    return other !== undefined && skill.id === other.id && skill.label === other.label;
-  });
-}
-
-export function areProfileFieldValuesEqual<K extends ProfileField>(
-  field: K,
-  a: Profile[K],
-  b: Profile[K],
-): boolean {
-  if (field === 'skills') {
-    return areSkillsEqual(a as Skill[], b as Skill[]);
-  }
-  return a === b;
-}
-
-export interface PartialUpdateResult {
-  readonly patch: PartialUpdate;
-  readonly sentRevisions: Partial<FieldRevisions>;
-}
-
-export function buildPartialUpdate(params: {
-  current: Profile;
-  serverProfile: Profile;
-  editRevisions: FieldRevisions;
-  savedRevisions: FieldRevisions;
-  referenceDate?: Date;
-}): PartialUpdateResult {
-  const { current, serverProfile, editRevisions, savedRevisions, referenceDate } = params;
-  const patch: PartialUpdate = {};
-  const sentRevisions: Partial<FieldRevisions> = {};
-
-  for (const field of PROFILE_FIELDS) {
-    const editRev = editRevisions[field];
-    const savedRev = savedRevisions[field];
-    if (editRev <= savedRev) {
-      continue;
-    }
-
-    const value = current[field];
-    if (areProfileFieldValuesEqual(field, value, serverProfile[field])) {
-      continue;
-    }
-
-    if (validateProfileField(field, value, referenceDate) !== null) {
-      continue;
-    }
-
-    assignProfileField(patch, field, value);
-    sentRevisions[field] = editRev;
-  }
-
-  return { patch, sentRevisions };
-}
-
-function assignProfileField<K extends ProfileField>(
+function setField<K extends ProfileField>(
   target: Partial<Profile>,
   field: K,
   value: Profile[K],
@@ -89,68 +40,138 @@ function assignProfileField<K extends ProfileField>(
   target[field] = value;
 }
 
-export function applyProfileOverrides(
-  serverProfile: Profile,
+function areSkillsEqual(a: readonly Skill[], b: readonly Skill[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((skill, index) => skill.id === b[index]?.id && skill.label === b[index]?.label)
+  );
+}
+
+function areFieldValuesEqual<K extends ProfileField>(
+  field: K,
+  a: Profile[K],
+  b: Profile[K],
+): boolean {
+  return field === 'skills' ? areSkillsEqual(a as Skill[], b as Skill[]) : a === b;
+}
+
+function filterOverrides(
   overrides: PartialUpdate,
-): Profile {
-  const merged: Profile = { ...serverProfile };
+  keep: <K extends ProfileField>(field: K, value: Profile[K]) => boolean,
+): PartialUpdate {
+  const next: PartialUpdate = {};
   for (const field of PROFILE_FIELDS) {
     if (field in overrides) {
       const value = overrides[field];
-      if (value !== undefined) {
-        assignProfileField(merged, field, value as Profile[typeof field]);
+      if (value !== undefined && keep(field, value as Profile[typeof field])) {
+        setField(next, field, value as Profile[typeof field]);
       }
-    }
-  }
-  return merged;
-}
-
-export function confirmSavedRevisions(
-  savedRevisions: FieldRevisions,
-  sentRevisions: Partial<FieldRevisions>,
-): FieldRevisions {
-  const next: FieldRevisions = { ...savedRevisions };
-  for (const field of PROFILE_FIELDS) {
-    const sent = sentRevisions[field];
-    if (sent !== undefined && sent > next[field]) {
-      next[field] = sent;
     }
   }
   return next;
 }
 
-export function pruneConfirmedOverrides(
-  overrides: PartialUpdate,
-  editRevisions: FieldRevisions,
-  savedRevisions: FieldRevisions,
-): PartialUpdate {
-  const remaining: PartialUpdate = {};
+export function createSyncState(initialDraft: PartialUpdate = {}): SyncState {
+  const editRevisions = createZeroRevisions();
   for (const field of PROFILE_FIELDS) {
-    if (editRevisions[field] > savedRevisions[field] && field in overrides) {
-      const value = overrides[field];
-      if (value !== undefined) {
-        assignProfileField(remaining, field, value as Profile[typeof field]);
-      }
+    if (field in initialDraft) {
+      editRevisions[field] = 1;
     }
   }
-  return remaining;
+  return {
+    overrides: { ...initialDraft },
+    editRevisions,
+    savedRevisions: createZeroRevisions(),
+  };
 }
 
-export function pruneMatchingOverrides(
-  overrides: PartialUpdate,
+export function mergeProfile(serverProfile: Profile, overrides: PartialUpdate): Profile {
+  return { ...serverProfile, ...overrides };
+}
+
+export function recordFieldEdit<K extends ProfileField>(
+  state: SyncState,
+  field: K,
+  value: Profile[K],
   serverProfile: Profile,
-): PartialUpdate {
-  const remaining: PartialUpdate = {};
+  isSaving: boolean,
+): SyncState {
+  const editRevisions: FieldRevisions = {
+    ...state.editRevisions,
+    [field]: state.editRevisions[field] + 1,
+  };
+
+  const overrides: PartialUpdate = { ...state.overrides };
+  if (!isSaving && areFieldValuesEqual(field, value, serverProfile[field])) {
+    delete overrides[field];
+  } else {
+    overrides[field] = value;
+  }
+
+  return { ...state, overrides, editRevisions };
+}
+
+export function buildPartialUpdate(
+  state: SyncState,
+  serverProfile: Profile,
+  referenceDate?: Date,
+): PartialUpdateResult {
+  const current = mergeProfile(serverProfile, state.overrides);
+  const patch: PartialUpdate = {};
+  const sentRevisions: Partial<FieldRevisions> = {};
+
   for (const field of PROFILE_FIELDS) {
-    if (field in overrides) {
-      const value = overrides[field];
-      if (
-        value !== undefined &&
-        !areProfileFieldValuesEqual(field, value as Profile[typeof field], serverProfile[field])
-      ) {
-        assignProfileField(remaining, field, value as Profile[typeof field]);
-      }
+    const editRev = state.editRevisions[field];
+    if (editRev <= state.savedRevisions[field]) {
+      continue;
+    }
+
+    const value = current[field];
+    if (areFieldValuesEqual(field, value, serverProfile[field])) {
+      continue;
+    }
+
+    if (validateProfileField(field, value, referenceDate) !== null) {
+      continue;
+    }
+
+    setField(patch, field, value);
+    sentRevisions[field] = editRev;
+  }
+
+  return { patch, sentRevisions };
+}
+
+export function commitSavedPatch(
+  state: SyncState,
+  sentRevisions: Partial<FieldRevisions>,
+): SyncState {
+  const savedRevisions: FieldRevisions = { ...state.savedRevisions };
+  for (const field of PROFILE_FIELDS) {
+    const sent = sentRevisions[field];
+    if (sent !== undefined && sent > savedRevisions[field]) {
+      savedRevisions[field] = sent;
     }
   }
-  return remaining;
+
+  // Keep local overrides for any field edited again while this request was in flight.
+  const overrides = filterOverrides(
+    state.overrides,
+    (field) => state.editRevisions[field] > savedRevisions[field],
+  );
+
+  return { ...state, overrides, savedRevisions };
+}
+
+export function pruneMatchingOverrides(state: SyncState, serverProfile: Profile): SyncState {
+  const overrides = filterOverrides(
+    state.overrides,
+    (field, value) => !areFieldValuesEqual(field, value, serverProfile[field]),
+  );
+
+  if (Object.keys(overrides).length === Object.keys(state.overrides).length) {
+    return state;
+  }
+
+  return { ...state, overrides };
 }

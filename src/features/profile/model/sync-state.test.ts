@@ -2,34 +2,21 @@ import { describe, expect, test } from 'vitest';
 import { EMPTY_PROFILE, type Profile } from '../../../types/profile';
 import {
   buildPartialUpdate,
-  confirmSavedRevisions,
-  createZeroFieldRevisions,
-  pruneConfirmedOverrides,
+  commitSavedPatch,
+  createSyncState,
+  pruneMatchingOverrides,
+  recordFieldEdit,
 } from './sync-state';
 
 describe('Partial Update and Field Revision rules', () => {
   test('includes only changed valid fields and skips invalid fields', () => {
     const serverProfile: Profile = { ...EMPTY_PROFILE };
-    const current: Profile = {
-      ...EMPTY_PROFILE,
-      fullName: 'Ada Lovelace',
-      email: 'not-an-email',
-      newsletterOptIn: true,
-    };
-    const editRevisions = {
-      ...createZeroFieldRevisions(),
-      fullName: 1,
-      email: 1,
-      newsletterOptIn: 1,
-    };
-    const savedRevisions = createZeroFieldRevisions();
+    let state = createSyncState();
+    state = recordFieldEdit(state, 'fullName', 'Ada Lovelace', serverProfile, false);
+    state = recordFieldEdit(state, 'email', 'not-an-email', serverProfile, false);
+    state = recordFieldEdit(state, 'newsletterOptIn', true, serverProfile, false);
 
-    const { patch, sentRevisions } = buildPartialUpdate({
-      current,
-      serverProfile,
-      editRevisions,
-      savedRevisions,
-    });
+    const { patch, sentRevisions } = buildPartialUpdate(state, serverProfile);
 
     expect(patch).toEqual({
       fullName: 'Ada Lovelace',
@@ -42,71 +29,53 @@ describe('Partial Update and Field Revision rules', () => {
   });
 
   test('keeps a field unsaved when a newer edit occurs before the response arrives', () => {
-    const editRevisions = {
-      ...createZeroFieldRevisions(),
-      fullName: 2,
-    };
-    const savedRevisions = confirmSavedRevisions(createZeroFieldRevisions(), {
-      fullName: 1,
+    const initialServer: Profile = { ...EMPTY_PROFILE };
+    let state = createSyncState();
+    state = recordFieldEdit(state, 'fullName', 'Ada', initialServer, false);
+    state = recordFieldEdit(state, 'country', 'GB', initialServer, false);
+
+    const first = buildPartialUpdate(state, initialServer);
+    state = recordFieldEdit(state, 'fullName', 'Ada Lovelace', initialServer, true);
+
+    const afterFirstSave = commitSavedPatch(state, first.sentRevisions);
+
+    expect(afterFirstSave.overrides).toEqual({ fullName: 'Ada Lovelace' });
+
+    const second = buildPartialUpdate(afterFirstSave, {
+      ...initialServer,
+      fullName: 'Ada',
+      country: 'GB',
     });
 
-    expect(savedRevisions.fullName).toBe(1);
-
-    const next = buildPartialUpdate({
-      current: { ...EMPTY_PROFILE, fullName: 'Ada Lovelace' },
-      serverProfile: { ...EMPTY_PROFILE, fullName: 'Ada' },
-      editRevisions,
-      savedRevisions,
-    });
-
-    expect(next.patch).toEqual({ fullName: 'Ada Lovelace' });
-    expect(next.sentRevisions).toEqual({ fullName: 2 });
+    expect(second.patch).toEqual({ fullName: 'Ada Lovelace' });
+    expect(second.sentRevisions).toEqual({ fullName: 2 });
   });
 
-  test('keeps newer local overrides and prunes confirmed overrides after a save response', () => {
-    const overrides = {
-      fullName: 'Ada Lovelace',
-      country: 'GB',
-    };
-    const editRevisions = {
-      ...createZeroFieldRevisions(),
-      fullName: 2,
-      country: 1,
-    };
-    const savedRevisions = {
-      ...createZeroFieldRevisions(),
-      fullName: 1,
-      country: 1,
-    };
+  test('prunes overrides that already match the server profile', () => {
+    const serverProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Ada Lovelace' };
+    const state = createSyncState({ fullName: 'Ada Lovelace', email: 'not-an-email' });
 
-    expect(pruneConfirmedOverrides(overrides, editRevisions, savedRevisions)).toEqual({
-      fullName: 'Ada Lovelace',
-    });
+    const pruned = pruneMatchingOverrides(state, serverProfile);
+
+    expect(pruned.overrides).toEqual({ email: 'not-an-email' });
   });
 
   test('sends the complete ordered skills array when skills change', () => {
-    const skills = [
+    const serverProfile: Profile = {
+      ...EMPTY_PROFILE,
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    };
+    const reordered = [
       { id: 's2', label: 'TypeScript' },
       { id: 's1', label: 'React' },
     ];
-    const editRevisions = {
-      ...createZeroFieldRevisions(),
-      skills: 1,
-    };
+    const state = recordFieldEdit(createSyncState(), 'skills', reordered, serverProfile, false);
 
-    const { patch } = buildPartialUpdate({
-      current: { ...EMPTY_PROFILE, skills },
-      serverProfile: {
-        ...EMPTY_PROFILE,
-        skills: [
-          { id: 's1', label: 'React' },
-          { id: 's2', label: 'TypeScript' },
-        ],
-      },
-      editRevisions,
-      savedRevisions: createZeroFieldRevisions(),
-    });
+    const { patch } = buildPartialUpdate(state, serverProfile);
 
-    expect(patch).toEqual({ skills });
+    expect(patch).toEqual({ skills: reordered });
   });
 });

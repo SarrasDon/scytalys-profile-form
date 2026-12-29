@@ -135,3 +135,22 @@ export function pruneConfirmedOverrides(
   }
   return remaining;
 }
+
+export function pruneMatchingOverrides(
+  overrides: PartialUpdate,
+  serverProfile: Profile,
+): PartialUpdate {
+  const remaining: PartialUpdate = {};
+  for (const field of PROFILE_FIELDS) {
+    if (field in overrides) {
+      const value = overrides[field];
+      if (
+        value !== undefined &&
+        !areProfileFieldValuesEqual(field, value as Profile[typeof field], serverProfile[field])
+      ) {
+        assignProfileField(remaining, field, value as Profile[typeof field]);
+      }
+    }
+  }
+  return remaining;
+}

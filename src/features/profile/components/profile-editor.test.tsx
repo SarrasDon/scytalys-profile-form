@@ -489,4 +489,125 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     });
     expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
   });
+
+  test('preserves a revert made while a save is in flight and syncs the reverted value', async () => {
+    patchMockServerProfile({ bio: 'Hello' });
+    const patches: PartialUpdate[] = [];
+    let releaseFirstPatch: (() => void) | null = null;
+
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        if (patches.length === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstPatch = resolve;
+          });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const bioInput = await screen.findByLabelText(/bio/i);
+    expect(bioInput).toHaveValue('Hello');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(bioInput, { target: { value: 'Hello world' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(patches).toEqual([{ bio: 'Hello world' }]);
+    });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(bioInput, { target: { value: 'Hello' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    act(() => {
+      releaseFirstPatch?.();
+    });
+
+    await waitFor(() => {
+      expect(patches).toEqual([{ bio: 'Hello world' }, { bio: 'Hello' }]);
+    });
+    expect(bioInput).toHaveValue('Hello');
+    expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+  });
+
+  test('clears a restored Draft from localStorage when its values already match the server', async () => {
+    patchMockServerProfile({ fullName: 'Ada Lovelace' });
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ fullName: 'Ada Lovelace' }));
+
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    expect(fullNameInput).toHaveValue('Ada Lovelace');
+    expect(patches).toHaveLength(0);
+    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  test('reorders skills via drag-and-drop, sets transfer data, and prevents default drop navigation', async () => {
+    patchMockServerProfile({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const reactItem = (await screen.findByText('React')).closest('li');
+    const tsItem = screen.getByText('TypeScript').closest('li');
+    expect(reactItem).not.toBeNull();
+    expect(tsItem).not.toBeNull();
+
+    const dataTransfer = { setData: vi.fn() };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.dragStart(reactItem as HTMLLIElement, { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '0');
+
+    fireEvent.dragOver(tsItem as HTMLLIElement);
+    const dropNotCancelled = fireEvent.drop(tsItem as HTMLLIElement);
+    expect(dropNotCancelled).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(patches).toEqual([
+        {
+          skills: [
+            { id: 's2', label: 'TypeScript' },
+            { id: 's1', label: 'React' },
+          ],
+        },
+      ]);
+    });
+  });
 });

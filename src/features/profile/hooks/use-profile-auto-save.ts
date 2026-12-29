@@ -17,6 +17,7 @@ import {
   confirmSavedRevisions,
   createZeroFieldRevisions,
   pruneConfirmedOverrides,
+  pruneMatchingOverrides,
 } from '../model/sync-state';
 import { validateProfileField } from '../model/validation';
 
@@ -130,7 +131,16 @@ export function useProfileAutoSave() {
     });
 
     if (Object.keys(patch).length === 0) {
-      if (Object.keys(localOverridesRef.current).length === 0) {
+      const remainingOverrides = pruneMatchingOverrides(
+        localOverridesRef.current,
+        serverProfileRef.current,
+      );
+      if (Object.keys(remainingOverrides).length !== Object.keys(localOverridesRef.current).length) {
+        localOverridesRef.current = remainingOverrides;
+        setLocalOverrides(remainingOverrides);
+        writeDraft(remainingOverrides);
+      }
+      if (Object.keys(remainingOverrides).length === 0) {
         setRetryAttempt(0);
         setSaveStatus('idle');
       }
@@ -251,7 +261,10 @@ export function useProfileAutoSave() {
       };
 
       const nextOverrides: PartialUpdate = { ...localOverridesRef.current };
-      if (areProfileFieldValuesEqual(field, value, serverProfileRef.current[field])) {
+      if (
+        !inFlightRef.current &&
+        areProfileFieldValuesEqual(field, value, serverProfileRef.current[field])
+      ) {
         delete nextOverrides[field];
       } else {
         nextOverrides[field] = value;

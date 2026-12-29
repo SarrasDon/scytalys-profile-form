@@ -63,7 +63,8 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
     onChange(skills.filter((skill) => skill.id !== id));
   };
 
-  const handleDragStart = (index: number) => {
+  const handleDragStart = (event: DragEvent<HTMLLIElement>, index: number) => {
+    event.dataTransfer?.setData('text/plain', String(index));
     setDraggedIndex(index);
   };
 
@@ -71,7 +72,8 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
     event.preventDefault();
   };
 
-  const handleDrop = (targetIndex: number) => {
+  const handleDrop = (event: DragEvent<HTMLLIElement>, targetIndex: number) => {
+    event.preventDefault();
     if (draggedIndex !== null && draggedIndex !== targetIndex) {
       onChange(reorderSkills(skills, draggedIndex, targetIndex));
     }
@@ -143,9 +145,9 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
             <li
               key={skill.id}
               draggable
-              onDragStart={() => handleDragStart(index)}
+              onDragStart={(event) => handleDragStart(event, index)}
               onDragOver={handleDragOver}
-              onDrop={() => handleDrop(index)}
+              onDrop={(event) => handleDrop(event, index)}
               onDragEnd={() => setDraggedIndex(null)}
               className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm transition-colors hover:bg-[#F6F6F9]/70 ${
                 draggedIndex === index ? 'bg-[#F0F0FF] opacity-60' : ''

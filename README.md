@@ -1,0 +1,52 @@
+# Scytalys Auto-Saving Profile Form
+
+A single-page React profile editor that saves valid changes automatically with no Save button, keeps typing unblocked during network requests, and manages an ordered Skill List.
+
+## How to run
+
+Install dependencies and start the development server (Node 22+):
+
+```bash
+npm install
+npm run dev
+```
+
+Run all checks (typecheck, linter, module boundary checks, and unit/screen tests):
+
+```bash
+npm run verify
+```
+
+Build and preview the production bundle:
+
+```bash
+npm run build
+npm run preview
+```
+
+Run the containerized build with Docker (serves the built app and Mock Service Worker from Nginx on port 8080):
+
+```bash
+docker build -t scytalys-profile-form .
+docker run --rm -p 8080:8080 scytalys-profile-form
+```
+
+## Key design decisions
+
+- Partial Updates over a single-flight queue ([ADR 0001](docs/adr/0001-partial-updates-with-single-flight-queue.md)): Each `PATCH /api/profile` request sends only changed valid fields. At most one request runs at a time, and any edits made while a request runs wait in one pending batch. Per-field Field Revision counters stop a late response from marking a newer edit as saved or overwriting live input.
+- Two-tier debouncing: Text inputs (`fullName`, `email`, `phone`, `bio`) wait 500ms after typing stops. Discrete controls (`country`, `dateOfBirth`, `newsletterOptIn`, and `skills`) wait 150ms so rapid clicks batch into one request.
+- Whole-array Skill List sync ([ADR 0002](docs/adr/0002-whole-array-skill-list-sync.md)): Adding, removing, or reordering a Skill sends the full ordered `skills` array with a stable `id` on each item. Users can reorder skills by dragging or with keyboard Move Up and Move Down buttons.
+- Plain React hooks with TanStack Query ([ADR 0004](docs/adr/0004-plain-react-hooks-over-form-library.md)): Form values, touched state, per-field revisions, and pure validation functions live in plain TypeScript and React hooks. TanStack Query handles profile fetching, cache updates, and automatic retries (3 attempts with 1s, 2s, and 4s backoff before showing a manual Retry now button).
+- Browser-native mock server: Mock Service Worker intercepts real `fetch` calls in development, production, and Docker builds so traffic appears in browser DevTools. Saved mock server state (`scytalys:mock-server:profile`) and unsaved client Drafts (`scytalys:client-draft:profile`) use separate `localStorage` keys. A collapsed Network Simulator bar at the bottom lets reviewers adjust latency, inject errors, or reset both stores.
+
+## Trade-offs
+
+- We skipped server-side optimistic concurrency checks (`If-Match` / HTTP 409 conflict banners) because a single-user profile editor does not justify that complexity ([ADR 0003](docs/adr/0003-skip-server-conflict-detection.md)).
+- Inline errors appear after a field loses focus and clear live as the user fixes the value. Invalid fields stay out of save requests while valid changed fields still save.
+- Unsaved edits persist in `localStorage` across page reloads and sync automatically behind a brief restoring screen on reload.
+
+## What I would improve with more time
+
+- Add end-to-end Playwright tests to cover real browser pointer drag-and-drop and Service Worker persistence across full page reloads.
+- Add `If-Match` / ETag conflict detection and a merge prompt if multiple browser tabs or users could edit the same profile at once.
+- Move the mock backend to a lightweight Node/Express API with real database storage if multi-device persistence were required.

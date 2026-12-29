@@ -1,0 +1,492 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, test, vi } from 'vitest';
+import { createQueryClient } from '../../../lib/react-query';
+import { patchMockServerProfile } from '../../../testing/mocks/db';
+import { server } from '../../../testing/mocks/server';
+import type { PartialUpdate } from '../../../types/profile';
+import { DRAFT_STORAGE_KEY } from '../model/draft-storage';
+import { ProfileEditor } from '../index';
+
+function renderProfileEditor() {
+  const queryClient = createQueryClient();
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ProfileEditor />
+    </QueryClientProvider>,
+  );
+}
+
+describe('ProfileEditor debounced auto-save and validation', () => {
+  test('debounces text edits for 500ms and saves a Partial Update', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(patches).toHaveLength(0);
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(499);
+    });
+    expect(patches).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ fullName: 'Ada Lovelace' }]);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+  });
+
+  test('batches discrete control changes within 150ms into one Partial Update', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const countrySelect = await screen.findByLabelText(/country/i);
+    const newsletterCheckbox = screen.getByLabelText(/newsletter opt-in/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.click(countrySelect);
+    fireEvent.click(screen.getByRole('option', { name: 'Greece' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(80);
+    });
+    fireEvent.click(newsletterCheckbox);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(149);
+    });
+    expect(patches).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ country: 'GR', newsletterOptIn: true }]);
+    });
+  });
+
+  test('shows blur-then-live inline errors and never sends invalid fields while saving valid ones', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const emailInput = await screen.findByLabelText(/email/i);
+    const fullNameInput = screen.getByLabelText(/full name/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
+    expect(screen.queryByText(/enter a valid email address/i)).not.toBeInTheDocument();
+
+    fireEvent.blur(emailInput);
+    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ fullName: 'Ada' }]);
+    });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(emailInput, { target: { value: 'ada@example.com' } });
+    expect(screen.queryByText(/enter a valid email address/i)).not.toBeInTheDocument();
+    expect(emailInput).toHaveAttribute('aria-invalid', 'false');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ fullName: 'Ada' }, { email: 'ada@example.com' }]);
+    });
+  });
+
+  test('keeps typing unblocked during an in-flight save and sends newer edits in the next single-flight request', async () => {
+    const patches: PartialUpdate[] = [];
+    let releaseFirstRequest: (() => void) | null = null;
+
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        if (patches.length === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstRequest = resolve;
+          });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toHaveLength(1);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(fullNameInput).toHaveValue('Ada Lovelace');
+    expect(patches).toHaveLength(1);
+
+    vi.useRealTimers();
+    act(() => {
+      releaseFirstRequest?.();
+    });
+
+    await waitFor(() => {
+      expect(patches).toEqual([{ fullName: 'Ada' }, { fullName: 'Ada Lovelace' }]);
+    });
+    expect(fullNameInput).toHaveValue('Ada Lovelace');
+    expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+  });
+
+  test('retries failed saves 3 times with backoff and recovers via Retry now without losing edits', async () => {
+    let attempts = 0;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        attempts += 1;
+        const body = (await request.json()) as PartialUpdate;
+        if (attempts <= 4) {
+          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/error saving/i);
+    });
+    expect(attempts).toBe(4);
+    expect(fullNameInput).toHaveValue('Ada Lovelace');
+
+    const retryButton = screen.getByRole('button', { name: /retry now/i });
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+    });
+    expect(attempts).toBe(5);
+    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
+  });
+
+  test('adds, reorders with keyboard buttons, removes skills, and syncs the full ordered skills array with stable IDs', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const skillInput = await screen.findByLabelText(/add a skill/i);
+    const addButton = screen.getByRole('button', { name: /^add skill$/i });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(skillInput, { target: { value: 'React' } });
+    fireEvent.click(addButton);
+    fireEvent.change(skillInput, { target: { value: 'TypeScript' } });
+    fireEvent.click(addButton);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toHaveLength(1);
+    });
+
+    const firstSkills = patches[0]?.skills ?? [];
+    expect(firstSkills.map((skill) => skill.label)).toEqual(['React', 'TypeScript']);
+    const reactId = firstSkills[0]?.id;
+    const tsId = firstSkills[1]?.id;
+    expect(reactId).toBeTruthy();
+    expect(tsId).toBeTruthy();
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(screen.getByRole('button', { name: /move typescript up/i }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toHaveLength(2);
+    });
+    expect(patches[1]?.skills).toEqual([
+      { id: tsId, label: 'TypeScript' },
+      { id: reactId, label: 'React' },
+    ]);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(screen.getByRole('button', { name: /remove react/i }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toHaveLength(3);
+    });
+    expect(patches[2]?.skills).toEqual([{ id: tsId, label: 'TypeScript' }]);
+  });
+
+  test('shows restoring screen on reload with a saved Draft and syncs valid draft fields to the server', async () => {
+    window.localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({ fullName: 'Grace Hopper', email: 'bad-email' }),
+    );
+
+    const patches: PartialUpdate[] = [];
+    let releaseRestore: (() => void) | null = null;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        await new Promise<void>((resolve) => {
+          releaseRestore = resolve;
+        });
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+
+    expect(await screen.findByText(/restoring your unsaved changes/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(patches).toEqual([{ fullName: 'Grace Hopper' }]);
+    });
+
+    act(() => {
+      releaseRestore?.();
+    });
+
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    expect(fullNameInput).toHaveValue('Grace Hopper');
+    expect(screen.getByLabelText(/email/i)).toHaveValue('bad-email');
+  });
+
+  test('starts with a collapsed Network Simulator bar that can reset server and draft state', async () => {
+    renderProfileEditor();
+    await screen.findByLabelText(/full name/i);
+
+    const toggleButton = screen.getByRole('button', { name: /network simulator/i });
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /reset server and draft/i })).not.toBeInTheDocument();
+
+    fireEvent.click(toggleButton);
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+
+    const fullNameInput = screen.getByLabelText(/full name/i);
+    fireEvent.change(fullNameInput, { target: { value: 'Alan Turing' } });
+    expect(fullNameInput).toHaveValue('Alan Turing');
+
+    fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/full name/i)).toHaveValue('');
+    });
+    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  test('selects a country with keyboard navigation and auto-saves it', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const countrySelect = await screen.findByLabelText(/country/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
+    fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
+    fireEvent.keyDown(countrySelect, { key: 'Enter' });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ country: 'CA' }]);
+    });
+    expect(countrySelect).toHaveTextContent('Canada');
+  });
+
+  test('ignores a late save response if the user resets while a save is in flight', async () => {
+    let releaseFirstPatch: (() => void) | null = null;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        await new Promise<void>((resolve) => {
+          releaseFirstPatch = resolve;
+        });
+        if (request.signal.aborted) {
+          return new HttpResponse(null, { status: 499 });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /network simulator/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
+
+    act(() => {
+      releaseFirstPatch?.();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/full name/i)).toHaveValue('');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/all changes saved/i);
+  });
+
+  test('clears the error status when the user reverts a failed edit to the saved value', async () => {
+    patchMockServerProfile({ fullName: 'Ada' });
+    server.use(
+      http.patch('/api/profile', () =>
+        HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+      ),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    expect(fullNameInput).toHaveValue('Ada');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/error saving/i);
+    });
+    expect(screen.getByRole('button', { name: /retry now/i })).toBeInTheDocument();
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/all changes saved/i);
+    });
+    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
+  });
+});

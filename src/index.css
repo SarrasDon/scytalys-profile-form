@@ -2,6 +2,8 @@
 
 @layer base {
   body {
+    background-color: #f6f6f9;
+    color: #32324d;
     font-family:
       ui-sans-serif,
       system-ui,
@@ -10,5 +12,6 @@
       "Segoe UI",
       Roboto,
       sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
 }

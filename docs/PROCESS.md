@@ -30,7 +30,8 @@ We worked through the design in short interview rounds before writing code.
 
 - Engineering skills from [Matt Pocock's skills repository](https://github.com/mattpocock/skills) structured our workflow. We ran design interviews and wrote domain documentation first, then moved to test-driven development and code review.
 - The design-interview and domain-modeling skills produced `GLOSSARY.md` and four Architecture Decision Records in `docs/adr/`.
-- Test-driven development will guide vertical slices at confirmed public seams as the next step.
+- Test-driven development guided vertical slices at two confirmed public seams: pure Profile domain rules (validation, Partial Updates, Field Revisions) and the rendered Profile form screen (debouncing, single-flight saves, retries, Skill List reordering, Draft restoration, and the Network Simulator).
+- Mock server state and client Drafts use separate `localStorage` keys (`scytalys:mock-server:profile` and `scytalys:client-draft:profile`) per MSW guidance for small persisted mock state.
 - We applied four engineering rules during setup: a fast tracked Git `pre-push` hook (`typecheck`, `lint`, `check:deps`, and `test`), compact Vitest output (`dot` reporter and `silent: 'passed-only'`), comments explaining only why, and tests focused on application behavior rather than third-party library internals.
 - We used [ste80-humanizer](https://github.com/Dodaios/ste80-humanizer) and [unslop](https://github.com/cursor/plugins/tree/main/pstack/skills/unslop) to keep documentation and status text in plain English.
 

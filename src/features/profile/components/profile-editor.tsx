@@ -231,6 +231,7 @@ export function ProfileEditor() {
                   id="country"
                   value={profile.country}
                   placeholder="Select a country"
+                  emptyMessage="No matching countries."
                   options={COUNTRY_OPTIONS}
                   required
                   hasError={Boolean(fieldErrors.country)}

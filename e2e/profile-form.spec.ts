@@ -26,7 +26,8 @@ test.describe('Profile form end-to-end flows', () => {
     await page.getByLabel(/email/i).fill('ada@example.com');
     await page.getByLabel(/phone/i).fill('+30 210 123 4567');
 
-    await page.getByLabel(/country/i).click();
+    await page.getByLabel(/country/i).fill('gre');
+    await expect(page.getByRole('option', { name: 'Canada' })).toHaveCount(0);
     await page.getByRole('option', { name: 'Greece' }).click();
 
     await page.getByLabel(/date of birth/i).fill('1990-05-15');
@@ -41,7 +42,7 @@ test.describe('Profile form end-to-end flows', () => {
     await expect(page.getByLabel(/full name/i)).toHaveValue('Ada Lovelace');
     await expect(page.getByLabel(/email/i)).toHaveValue('ada@example.com');
     await expect(page.getByLabel(/phone/i)).toHaveValue('+30 210 123 4567');
-    await expect(page.getByLabel(/country/i)).toContainText('Greece');
+    await expect(page.getByLabel(/country/i)).toHaveValue('Greece');
     await expect(page.getByLabel(/date of birth/i)).toHaveValue('1990-05-15');
     await expect(page.getByLabel(/newsletter opt-in/i)).toBeChecked();
     await expect(page.getByLabel(/bio/i)).toHaveValue('Mathematician and writer.');

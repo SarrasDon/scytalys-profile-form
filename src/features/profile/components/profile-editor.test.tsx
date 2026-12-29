@@ -76,8 +76,8 @@ describe('ProfileEditor debounced auto-save and validation', () => {
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
-    fireEvent.click(countrySelect);
-    fireEvent.click(screen.getByRole('option', { name: 'Greece' }));
+    fireEvent.click(screen.getByRole('button', { name: /toggle options/i }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Greece' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(80);
     });
@@ -96,6 +96,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     await waitFor(() => {
       expect(patches).toEqual([{ country: 'GR', newsletterOptIn: true }]);
     });
+    expect(countrySelect).toHaveValue('Greece');
   });
 
   test('shows blur-then-live inline errors and never sends invalid fields while saving valid ones', async () => {
@@ -448,7 +449,44 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     await waitFor(() => {
       expect(patches).toEqual([{ country: 'CA' }]);
     });
-    expect(countrySelect).toHaveTextContent('Canada');
+    expect(countrySelect).toHaveValue('Canada');
+  });
+
+  test('filters countries while typing without auto-saving until an option is selected', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const countryInput = await screen.findByLabelText(/country/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    fireEvent.change(countryInput, { target: { value: 'gre' } });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(patches).toHaveLength(0);
+    expect(screen.getByRole('option', { name: 'Greece' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Canada' })).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Greece' }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ country: 'GR' }]);
+    });
+    expect(countryInput).toHaveValue('Greece');
   });
 
   test('clears the error status when the user reverts a failed edit to the saved value', async () => {

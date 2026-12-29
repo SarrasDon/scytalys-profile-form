@@ -200,6 +200,51 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
   });
 
+  test('settles the status when only invalid edits are queued during an in-flight save', async () => {
+    let releaseFirstRequest: (() => void) | null = null;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        await new Promise<void>((resolve) => {
+          releaseFirstRequest = resolve;
+        });
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    const emailInput = screen.getByLabelText(/email/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(releaseFirstRequest).not.toBeNull();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    fireEvent.change(emailInput, { target: { value: 'ada' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    act(() => {
+      releaseFirstRequest?.();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+    });
+    expect(emailInput).toHaveValue('ada');
+  });
+
   test('retries failed saves 3 times with backoff and recovers via Retry now without losing edits', async () => {
     let attempts = 0;
     server.use(

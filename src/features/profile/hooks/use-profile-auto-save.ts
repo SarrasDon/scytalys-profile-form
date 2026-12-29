@@ -110,9 +110,13 @@ export function useProfileAutoSave() {
       if (pruned !== syncStateRef.current) {
         applySyncState(pruned);
       }
-      if (Object.keys(pruned.overrides).length === 0) {
-        setSaveState({ status: 'idle' });
-      }
+      const hasDrafts = Object.keys(pruned.overrides).length > 0;
+      setSaveState((prev) => {
+        if (!hasDrafts) {
+          return { status: 'idle' };
+        }
+        return prev.status === 'saving' ? { status: 'saved' } : prev;
+      });
       return;
     }
 

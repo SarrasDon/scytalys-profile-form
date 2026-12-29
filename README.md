@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Run all checks (typecheck, linter, module boundary checks, and unit/screen tests):
+Run all fast local checks (typecheck, linter, module boundary checks, and unit/screen tests, also run by `.githooks/pre-push`):
 
 ```bash
 npm run verify
@@ -22,6 +22,14 @@ Build and preview the production bundle:
 ```bash
 npm run build
 npm run preview
+```
+
+Run the Playwright browser end-to-end tests in Chromium against the built app (also run in GitHub Actions CI after `npm run build`):
+
+```bash
+npx playwright install chromium
+npm run build
+npm run test:e2e
 ```
 
 Run the containerized build with Docker (serves the built app and Mock Service Worker from Nginx on port 8080):
@@ -55,6 +63,5 @@ docker run --rm -p 8080:8080 scytalys-profile-form
 
 ## What I would improve with more time
 
-- Add end-to-end Playwright tests to cover real browser pointer drag-and-drop and Service Worker persistence across full page reloads.
 - Add `If-Match` / ETag conflict detection and a merge prompt if multiple browser tabs or users could edit the same profile at once.
 - Move the mock backend to a lightweight Node/Express API with real database storage if multi-device persistence were required.

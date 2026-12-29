@@ -37,7 +37,15 @@ docker run --rm -p 8080:8080 scytalys-profile-form
 - Two-tier debouncing: Text inputs (`fullName`, `email`, `phone`, `bio`) wait 500ms after typing stops. Discrete controls (`country`, `dateOfBirth`, `newsletterOptIn`, and `skills`) wait 150ms so rapid clicks batch into one request.
 - Whole-array Skill List sync ([ADR 0002](docs/adr/0002-whole-array-skill-list-sync.md)): Adding, removing, or reordering a Skill sends the full ordered `skills` array with a stable `id` on each item. Users can reorder skills by dragging or with keyboard Move Up and Move Down buttons.
 - Plain React hooks with TanStack Query ([ADR 0004](docs/adr/0004-plain-react-hooks-over-form-library.md)): Form values, touched state, per-field revisions, and pure validation functions live in plain TypeScript and React hooks, with `usehooks-ts` handling `localStorage` draft sync, debounced callbacks, and the simulator toggle. TanStack Query handles profile fetching, cache updates, and automatic retries (3 attempts with 1s, 2s, and 4s backoff before showing a manual Retry now button).
-- Browser-native mock server: Mock Service Worker intercepts real `fetch` calls in development, production, and Docker builds so traffic appears in browser DevTools. Saved mock server state (`scytalys:mock-server:profile`) and unsaved client Drafts (`scytalys:client-draft:profile`) use separate `localStorage` keys. A collapsed Network Simulator bar at the bottom lets reviewers adjust latency, inject errors, or reset the app. Clicking Reset clears both `localStorage` keys and reloads the page so the auto-save hook stays free of in-place reset plumbing.
+- Accessible controls and tooltips: Shared `Button` and `IconButton` primitives wrap action controls with Radix UI (`@radix-ui/react-tooltip`) tooltips on hover and keyboard focus. The country selector supports keyboard navigation, and the Skill List supports both drag-and-drop and keyboard reordering.
+- Browser-native mock server: Mock Service Worker intercepts real `fetch` calls in development, production, and Docker builds so traffic appears in browser DevTools. Saved mock server state (`scytalys:mock-server:profile`) and unsaved client Drafts (`scytalys:client-draft:profile`) use separate `localStorage` keys. A collapsed Network Simulator bar at the bottom lets reviewers adjust latency (300ms to 800ms), set an error rate, force failures, or reset the app. Clicking Reset clears both `localStorage` keys and reloads the page so the auto-save hook stays free of in-place reset plumbing.
+
+## Architecture and documentation
+
+- Folder layout follows `bulletproof-react` (`src/app`, `src/components/ui`, `src/config`, `src/features/profile`, `src/lib`, `src/testing`, and `src/types`), with `dependency-cruiser` (`npm run check:deps`) enforcing module boundaries.
+- [GLOSSARY.md](GLOSSARY.md) defines the domain terms used across code, tests, and docs.
+- [docs/PROCESS.md](docs/PROCESS.md) records the planning decisions, workflow, and tools used.
+- [docs/adr/](docs/adr/) holds the four Architecture Decision Records.
 
 ## Trade-offs
 

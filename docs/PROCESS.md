@@ -39,4 +39,4 @@ We worked through the design in short interview rounds before writing code.
 ## Tools
 
 - Antigravity coding agent (Google DeepMind) with Gemini models for planning, interviewing, project setup, implementation, and review.
-- Vite, React 19, strict TypeScript, Tailwind CSS v4, TanStack Query v5, Mock Service Worker v2, Vitest, Testing Library, `oxlint`, and `dependency-cruiser`.
+- Vite, React 19, strict TypeScript, Tailwind CSS v4, TanStack Query v5, `usehooks-ts`, Mock Service Worker v2, Vitest, Testing Library, `oxlint`, and `dependency-cruiser`.

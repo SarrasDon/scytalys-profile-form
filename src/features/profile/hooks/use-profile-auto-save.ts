@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDebounceCallback, useLocalStorage } from 'usehooks-ts';
 import {
   EMPTY_PROFILE,
   PROFILE_FIELDS,
@@ -8,8 +9,8 @@ import {
   type ProfileField,
 } from '../../../types/profile';
 import { fetchProfile, patchProfile, profileKeys } from '../api/profile-api';
-import { readDraft, writeDraft } from '../model/draft-storage';
 import {
+  DRAFT_STORAGE_KEY,
   buildPartialUpdate,
   commitSavedPatch,
   createSyncState,
@@ -36,8 +37,11 @@ const TEXT_FIELDS = new Set<ProfileField>(['fullName', 'email', 'phone', 'bio'])
 export function useProfileAutoSave() {
   const queryClient = useQueryClient();
 
-  const [initialSyncState] = useState<SyncState>(() => createSyncState(readDraft() ?? {}));
-  const [overrides, setOverrides] = useState<PartialUpdate>(initialSyncState.overrides);
+  const [overrides, setStoredOverrides, removeStoredOverrides] = useLocalStorage<PartialUpdate>(
+    DRAFT_STORAGE_KEY,
+    {},
+  );
+  const [initialSyncState] = useState<SyncState>(() => createSyncState(overrides));
   const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({});
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [isRestoringDraft, setIsRestoringDraft] = useState(
@@ -46,7 +50,6 @@ export function useProfileAutoSave() {
 
   const syncStateRef = useRef<SyncState>(initialSyncState);
   const flightRef = useRef({ inFlight: false, queued: false });
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasRestoredRef = useRef(false);
 
   const profileQuery = useQuery({
@@ -78,18 +81,17 @@ export function useProfileAutoSave() {
     },
   });
 
-  const applySyncState = useCallback((next: SyncState) => {
-    syncStateRef.current = next;
-    setOverrides(next.overrides);
-    writeDraft(next.overrides);
-  }, []);
-
-  const clearDebounceTimer = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }, []);
+  const applySyncState = useCallback(
+    (next: SyncState) => {
+      syncStateRef.current = next;
+      if (Object.keys(next.overrides).length === 0) {
+        removeStoredOverrides();
+      } else {
+        setStoredOverrides(next.overrides);
+      }
+    },
+    [removeStoredOverrides, setStoredOverrides],
+  );
 
   const flush = useCallback(async (): Promise<void> => {
     const flight = flightRef.current;
@@ -162,7 +164,8 @@ export function useProfileAutoSave() {
     };
   }, [profileQuery.isSuccess, isRestoringDraft, flush]);
 
-  useEffect(() => clearDebounceTimer, [clearDebounceTimer]);
+  const scheduleTextSave = useDebounceCallback(flush, TEXT_DEBOUNCE_MS);
+  const scheduleDiscreteSave = useDebounceCallback(flush, DISCRETE_DEBOUNCE_MS);
 
   const updateField = useCallback(
     <K extends ProfileField>(field: K, value: Profile[K]) => {
@@ -176,14 +179,15 @@ export function useProfileAutoSave() {
         ),
       );
 
-      clearDebounceTimer();
-      const delayMs = TEXT_FIELDS.has(field) ? TEXT_DEBOUNCE_MS : DISCRETE_DEBOUNCE_MS;
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        void flush();
-      }, delayMs);
+      if (TEXT_FIELDS.has(field)) {
+        scheduleDiscreteSave.cancel();
+        scheduleTextSave();
+      } else {
+        scheduleTextSave.cancel();
+        scheduleDiscreteSave();
+      }
     },
-    [applySyncState, clearDebounceTimer, flush],
+    [applySyncState, scheduleDiscreteSave, scheduleTextSave],
   );
 
   const markFieldTouched = useCallback((field: ProfileField) => {
@@ -191,9 +195,10 @@ export function useProfileAutoSave() {
   }, []);
 
   const retryNow = useCallback(() => {
-    clearDebounceTimer();
+    scheduleTextSave.cancel();
+    scheduleDiscreteSave.cancel();
     void flush();
-  }, [clearDebounceTimer, flush]);
+  }, [flush, scheduleDiscreteSave, scheduleTextSave]);
 
   const fieldErrors = useMemo(() => {
     const errors: Partial<Record<ProfileField, string>> = {};

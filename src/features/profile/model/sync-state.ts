@@ -8,6 +8,8 @@ import {
 } from '../../../types/profile';
 import { validateProfileField } from './validation';
 
+export const DRAFT_STORAGE_KEY = 'scytalys:client-draft:profile';
+
 export interface SyncState {
   readonly overrides: PartialUpdate;
   readonly editRevisions: FieldRevisions;

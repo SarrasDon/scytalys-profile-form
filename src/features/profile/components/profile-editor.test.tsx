@@ -6,7 +6,7 @@ import { createQueryClient } from '../../../lib/react-query';
 import { patchMockServerProfile } from '../../../testing/mocks/db';
 import { server } from '../../../testing/mocks/server';
 import type { PartialUpdate } from '../../../types/profile';
-import { DRAFT_STORAGE_KEY } from '../model/draft-storage';
+import { DRAFT_STORAGE_KEY } from '../model/sync-state';
 import { ProfileEditor } from '../index';
 
 function renderProfileEditor() {
@@ -32,7 +32,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
     await act(async () => {
@@ -71,7 +71,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const countrySelect = await screen.findByLabelText(/country/i);
     const newsletterCheckbox = screen.getByLabelText(/newsletter opt-in/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.click(countrySelect);
     fireEvent.click(screen.getByRole('option', { name: 'Greece' }));
@@ -109,7 +109,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const emailInput = await screen.findByLabelText(/email/i);
     const fullNameInput = screen.getByLabelText(/full name/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
     expect(screen.queryByText(/enter a valid email address/i)).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       expect(patches).toEqual([{ fullName: 'Ada' }]);
     });
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(emailInput, { target: { value: 'ada@example.com' } });
     expect(screen.queryByText(/enter a valid email address/i)).not.toBeInTheDocument();
     expect(emailInput).toHaveAttribute('aria-invalid', 'false');
@@ -163,7 +163,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
     await act(async () => {
@@ -176,7 +176,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -213,7 +213,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
     await act(async () => {
@@ -262,7 +262,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const skillInput = await screen.findByLabelText(/add a skill/i);
     const addButton = screen.getByRole('button', { name: /^add skill$/i });
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.change(skillInput, { target: { value: 'React' } });
     fireEvent.click(addButton);
@@ -285,7 +285,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(reactId).toBeTruthy();
     expect(tsId).toBeTruthy();
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.click(screen.getByRole('button', { name: /move typescript up/i }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
@@ -300,7 +300,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       { id: reactId, label: 'React' },
     ]);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.click(screen.getByRole('button', { name: /remove react/i }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
@@ -384,7 +384,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     renderProfileEditor();
     const countrySelect = await screen.findByLabelText(/country/i);
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
     fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
@@ -413,7 +413,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const fullNameInput = await screen.findByLabelText(/full name/i);
     expect(fullNameInput).toHaveValue('Ada');
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -434,7 +434,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     });
     expect(screen.getByRole('button', { name: /retry now/i })).toBeInTheDocument();
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -469,7 +469,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const bioInput = await screen.findByLabelText(/bio/i);
     expect(bioInput).toHaveValue('Hello');
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(bioInput, { target: { value: 'Hello world' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -480,7 +480,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       expect(patches).toEqual([{ bio: 'Hello world' }]);
     });
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.change(bioInput, { target: { value: 'Hello' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -542,7 +542,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(tsItem).not.toBeNull();
 
     const dataTransfer = { setData: vi.fn() };
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     fireEvent.dragStart(reactItem as HTMLLIElement, { dataTransfer });
     expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '0');

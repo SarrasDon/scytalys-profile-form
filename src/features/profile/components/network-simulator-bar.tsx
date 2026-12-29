@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocalStorage, useToggle } from 'usehooks-ts';
 import { ChevronDownIcon, ChevronUpIcon, RefreshIcon } from '../../../components/ui/icons';
 import {
   getNetworkSimulatorConfig,
@@ -6,11 +7,17 @@ import {
   setNetworkSimulatorConfig,
   type NetworkSimulatorConfig,
 } from '../../../testing/mocks/db';
-import { clearDraft } from '../model/draft-storage';
+import type { PartialUpdate } from '../../../types/profile';
+import { DRAFT_STORAGE_KEY } from '../model/sync-state';
 
 export function NetworkSimulatorBar() {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, toggleOpen] = useToggle(false);
   const [config, setConfig] = useState<NetworkSimulatorConfig>(() => getNetworkSimulatorConfig());
+  const [, , removeDraft] = useLocalStorage<PartialUpdate>(
+    DRAFT_STORAGE_KEY,
+    {},
+    { initializeWithValue: false },
+  );
 
   const updateConfig = (patch: Partial<NetworkSimulatorConfig>) => {
     const next = setNetworkSimulatorConfig(patch);
@@ -19,7 +26,7 @@ export function NetworkSimulatorBar() {
 
   const handleReset = () => {
     resetMockServerProfile();
-    clearDraft();
+    removeDraft();
     window.location.reload();
   };
 
@@ -33,7 +40,7 @@ export function NetworkSimulatorBar() {
           <button
             type="button"
             aria-expanded={isOpen}
-            onClick={() => setIsOpen((prev) => !prev)}
+            onClick={toggleOpen}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#32324D] hover:text-[#4945FF] focus:outline-none focus:ring-2 focus:ring-[#4945FF]/20"
           >
             {isOpen ? (

@@ -142,7 +142,7 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
           No skills added yet.
         </div>
       ) : (
-        <ol className="divide-y divide-[#EAEAEF] overflow-hidden rounded-md border border-[#DCDCE4] bg-white">
+        <ol className="overflow-hidden rounded-md border border-[#DCDCE4] bg-white">
           {skills.map((skill, index) => (
             <li
               key={skill.id}
@@ -151,7 +151,7 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
               onDragOver={handleDragOver}
               onDrop={(event) => handleDrop(event, index)}
               onDragEnd={() => setDraggedIndex(null)}
-              className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm transition-colors hover:bg-[#F6F6F9]/70 ${
+              className={`flex items-center justify-between gap-2 border-b border-[#EAEAEF] px-3 py-2.5 text-sm transition-[background-color] last:border-b-0 hover:bg-[#F6F6F9]/70 ${
                 draggedIndex === index ? 'bg-[#F0F0FF] opacity-60' : ''
               }`}
             >

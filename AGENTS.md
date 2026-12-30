@@ -4,6 +4,7 @@ These rules apply to the `scytalys-profile-form` repository and extend your glob
 
 ## Repository layout
 
+- `CODING_STANDARDS.md` holds review-stage code conventions for this repository.
 - `GLOSSARY.md` defines the domain terms used across code, tests, and documentation.
 - `docs/PROCESS.md` logs planning decisions, workflow steps, and AI tools used.
 - `docs/adr/` holds the Architecture Decision Records for this repository.
@@ -42,12 +43,7 @@ These rules apply to the `scytalys-profile-form` repository and extend your glob
 
 ## Code conventions
 
-- Compute derived values inline or with `useMemo`. Do not mirror props, query data, or form values in `useEffect`.
-- Keep TanStack Query keys in one helper object (for example `profileKeys`) instead of repeating raw key arrays across hooks and tests.
-- Prefer named exports over default exports.
-- In React 19, pass `ref` as a regular prop instead of wrapping components in `forwardRef`.
-- Check runtime and standard library built-ins (such as `crypto.randomUUID` or `AbortSignal`) before writing custom helpers.
-- Write zero comments by default. Add a comment only to explain why a non-obvious rule or concurrency invariant exists.
+See `CODING_STANDARDS.md` for review-stage style and component conventions.
 
 ## Verification and workflow
 

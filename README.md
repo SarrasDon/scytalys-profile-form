@@ -52,6 +52,7 @@ docker run --rm -p 8080:8080 scytalys-profile-form
 
 - Folder layout follows `bulletproof-react` (`src/app`, `src/components/ui`, `src/features/profile`, `src/lib`, `src/mocks`, `src/testing`, and `src/types`), with `dependency-cruiser` (`npm run check:deps`) enforcing module boundaries.
 - [GLOSSARY.md](GLOSSARY.md) defines the domain terms used across code, tests, and docs.
+- [docs/STATE_MODEL.md](docs/STATE_MODEL.md) explains the client Draft, TanStack Query cache, and `ProfileSync` state model end to end.
 - [docs/PROCESS.md](docs/PROCESS.md) records the planning decisions, workflow, and tools used.
 - [docs/adr/](docs/adr/) holds the four Architecture Decision Records.
 

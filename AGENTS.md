@@ -6,6 +6,7 @@ These rules apply to the `scytalys-profile-form` repository and extend your glob
 
 - `CODING_STANDARDS.md` holds review-stage code conventions for this repository.
 - `GLOSSARY.md` defines the domain terms used across code, tests, and documentation.
+- `docs/STATE_MODEL.md` documents the client Draft, TanStack Query cache, and `ProfileSync` state model.
 - `docs/PROCESS.md` logs planning decisions, workflow steps, and AI tools used.
 - `docs/adr/` holds the Architecture Decision Records for this repository.
 - `src/` contains application source code and tests under the `bulletproof-react` layout.
@@ -32,6 +33,7 @@ These rules apply to the `scytalys-profile-form` repository and extend your glob
   - `0002-whole-array-skill-list-sync.md`
   - `0003-skip-server-conflict-detection.md`
   - `0004-plain-react-hooks-over-form-library.md`
+- Update `docs/STATE_MODEL.md` whenever you add, remove, or change state fields, Field Revision counters, sync coordination variables, storage keys, or React and TanStack Query wiring.
 - Update `docs/PROCESS.md` when you introduce new tools, workflows, or significant design decisions.
 - Omit internal slash-command names and routing notes from `README.md`, `docs/PROCESS.md`, and other external-facing documentation.
 

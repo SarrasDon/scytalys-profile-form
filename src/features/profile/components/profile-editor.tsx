@@ -261,7 +261,10 @@ export function ProfileEditor() {
                   name="dateOfBirth"
                   type="date"
                   value={profile.dateOfBirth}
-                  onChange={(event) => updateField('dateOfBirth', event.target.value)}
+                  onChange={(event) => {
+                    updateField('dateOfBirth', event.target.value);
+                    markFieldTouched('dateOfBirth');
+                  }}
                   onBlur={() => markFieldTouched('dateOfBirth')}
                   aria-required="true"
                   aria-invalid={Boolean(fieldErrors.dateOfBirth)}

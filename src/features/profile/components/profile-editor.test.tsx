@@ -400,6 +400,82 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByLabelText(/email/i)).toHaveValue('bad-email');
   });
 
+  test('shows validation errors for every invalid restored Draft field after reload without marking valid Draft fields touched', async () => {
+    window.localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        fullName: 'Grace Hopper',
+        email: 'bad-email',
+        phone: '123',
+        country: '',
+        dateOfBirth: '2020-01-01',
+        bio: 'a'.repeat(501),
+      }),
+    );
+
+    renderProfileEditor();
+
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    const emailInput = screen.getByLabelText(/email/i);
+    const phoneInput = screen.getByLabelText(/phone/i);
+    const countryInput = screen.getByLabelText(/country/i);
+    const dobInput = screen.getByLabelText(/date of birth/i);
+    const bioInput = screen.getByLabelText(/bio/i);
+
+    expect(fullNameInput).toHaveValue('Grace Hopper');
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/enter a valid phone number/i)).toBeInTheDocument();
+    expect(countryInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/country is required/i)).toBeInTheDocument();
+    expect(dobInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/you must be at least 18 years old/i)).toBeInTheDocument();
+    expect(bioInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/bio must be 500 characters or fewer/i)).toBeInTheDocument();
+
+    fireEvent.change(fullNameInput, { target: { value: '' } });
+    expect(screen.queryByText(/full name is required/i)).not.toBeInTheDocument();
+  });
+
+  test('shows a validation error immediately when changing date of birth to an underage date without blurring', async () => {
+    const patches: PartialUpdate[] = [];
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        const body = (await request.json()) as PartialUpdate;
+        patches.push(body);
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const dobInput = await screen.findByLabelText(/date of birth/i);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    fireEvent.change(dobInput, { target: { value: '2020-01-01' } });
+    expect(dobInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/you must be at least 18 years old/i)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(patches).toHaveLength(0);
+
+    fireEvent.change(dobInput, { target: { value: '1990-01-01' } });
+    expect(dobInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByText(/you must be at least 18 years old/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(patches).toEqual([{ dateOfBirth: '1990-01-01' }]);
+    });
+  });
+
   test('starts with a collapsed Network Simulator bar that clears server and draft storage', async () => {
     patchMockServerProfile({ fullName: 'Ada Lovelace' });
     renderProfileEditor();

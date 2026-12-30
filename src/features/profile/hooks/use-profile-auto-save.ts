@@ -34,6 +34,22 @@ export const RETRY_COUNT = 3;
 
 const TEXT_FIELDS = new Set<ProfileField>(['fullName', 'email', 'phone', 'bio']);
 
+function getInvalidDraftFields(overrides: PartialUpdate): Partial<Record<ProfileField, boolean>> {
+  const invalid: Partial<Record<ProfileField, boolean>> = {};
+  for (const field of PROFILE_FIELDS) {
+    if (field in overrides) {
+      const value = overrides[field];
+      if (
+        value !== undefined &&
+        validateProfileField(field, value as Profile[typeof field]) !== null
+      ) {
+        invalid[field] = true;
+      }
+    }
+  }
+  return invalid;
+}
+
 export function useProfileAutoSave() {
   const queryClient = useQueryClient();
 
@@ -42,7 +58,9 @@ export function useProfileAutoSave() {
     {},
   );
   const [initialSyncState] = useState<SyncState>(() => createSyncState(overrides));
-  const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({});
+  const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>(() =>
+    getInvalidDraftFields(initialSyncState.overrides),
+  );
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [isRestoringDraft, setIsRestoringDraft] = useState(
     () => Object.keys(initialSyncState.overrides).length > 0,

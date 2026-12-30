@@ -2,11 +2,8 @@ import { Button } from '../../../components/ui/button';
 import { RefreshIcon } from '../../../components/ui/icons';
 import { Select } from '../../../components/ui/select';
 import { COUNTRIES } from '../../../types/profile';
-import {
-  RETRY_COUNT,
-  useProfileAutoSave,
-  type SaveState,
-} from '../hooks/use-profile-auto-save';
+import { RETRY_COUNT, useProfileAutoSave } from '../hooks/use-profile-auto-save';
+import type { SaveState } from '../model/profile-sync';
 import { MAX_BIO_LENGTH } from '../model/validation';
 import { ProfileField } from './profile-field';
 import { SkillListEditor } from './skill-list-editor';
@@ -222,10 +219,7 @@ export function ProfileEditor() {
                 <input
                   type="date"
                   value={profile.dateOfBirth}
-                  onChange={(event) => {
-                    updateField('dateOfBirth', event.target.value);
-                    markFieldTouched('dateOfBirth');
-                  }}
+                  onChange={(event) => updateField('dateOfBirth', event.target.value)}
                   onBlur={() => markFieldTouched('dateOfBirth')}
                   {...inputProps}
                 />

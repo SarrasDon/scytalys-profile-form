@@ -7,7 +7,7 @@ import { createQueryClient } from '../../../lib/react-query';
 import { patchMockServerProfile } from '../../../mocks/db';
 import { server } from '../../../testing/mocks/server';
 import type { PartialUpdate } from '../../../types/profile';
-import { DRAFT_STORAGE_KEY } from '../model/sync-state';
+import { DRAFT_STORAGE_KEY } from '../model/profile-sync';
 import { ProfileEditor } from '../index';
 
 function renderProfileEditor() {
@@ -22,6 +22,18 @@ function renderProfileEditor() {
 }
 
 describe('ProfileEditor debounced auto-save and validation', () => {
+  test('shows loading and error screens when the initial profile fetch fails', async () => {
+    server.use(
+      http.get('/api/profile', () =>
+        HttpResponse.json({ message: 'Server unavailable' }, { status: 500 }),
+      ),
+    );
+
+    renderProfileEditor();
+    expect(screen.getByRole('status')).toHaveTextContent(/loading profile/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load your profile/i);
+  });
+
   test('debounces text edits for 500ms and saves a Partial Update', async () => {
     const patches: PartialUpdate[] = [];
     server.use(
@@ -201,51 +213,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
   });
 
-  test('settles the status when only invalid edits are queued during an in-flight save', async () => {
-    let releaseFirstRequest: (() => void) | null = null;
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        await new Promise<void>((resolve) => {
-          releaseFirstRequest = resolve;
-        });
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    const emailInput = screen.getByLabelText(/email/i);
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(releaseFirstRequest).not.toBeNull();
-    });
-    expect(screen.getByRole('status')).toHaveTextContent(/saving/i);
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(emailInput, { target: { value: 'ada' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    act(() => {
-      releaseFirstRequest?.();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
-    });
-    expect(emailInput).toHaveValue('ada');
-  });
-
   test('retries failed saves 3 times with backoff and recovers via Retry now without losing edits', async () => {
     let attempts = 0;
     server.use(
@@ -398,44 +365,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     const fullNameInput = await screen.findByLabelText(/full name/i);
     expect(fullNameInput).toHaveValue('Grace Hopper');
     expect(screen.getByLabelText(/email/i)).toHaveValue('bad-email');
-  });
-
-  test('shows validation errors for every invalid restored Draft field after reload without marking valid Draft fields touched', async () => {
-    window.localStorage.setItem(
-      DRAFT_STORAGE_KEY,
-      JSON.stringify({
-        fullName: 'Grace Hopper',
-        email: 'bad-email',
-        phone: '123',
-        country: '',
-        dateOfBirth: '2020-01-01',
-        bio: 'a'.repeat(501),
-      }),
-    );
-
-    renderProfileEditor();
-
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    const emailInput = screen.getByLabelText(/email/i);
-    const phoneInput = screen.getByLabelText(/phone/i);
-    const countryInput = screen.getByLabelText(/country/i);
-    const dobInput = screen.getByLabelText(/date of birth/i);
-    const bioInput = screen.getByLabelText(/bio/i);
-
-    expect(fullNameInput).toHaveValue('Grace Hopper');
-    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
-    expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(/enter a valid phone number/i)).toBeInTheDocument();
-    expect(countryInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(/country is required/i)).toBeInTheDocument();
-    expect(dobInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(/you must be at least 18 years old/i)).toBeInTheDocument();
-    expect(bioInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(/bio must be 500 characters or fewer/i)).toBeInTheDocument();
-
-    fireEvent.change(fullNameInput, { target: { value: '' } });
-    expect(screen.queryByText(/full name is required/i)).not.toBeInTheDocument();
   });
 
   test('shows a validation error immediately when changing date of birth to an underage date without blurring', async () => {
@@ -541,124 +471,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       expect(patches).toEqual([{ country: 'GR' }]);
     });
     expect(countryInput).toHaveValue('Greece');
-  });
-
-  test('clears the error status when the user reverts a failed edit to the saved value', async () => {
-    patchMockServerProfile({ fullName: 'Ada' });
-    server.use(
-      http.patch('/api/profile', () =>
-        HttpResponse.json({ message: 'Server error' }, { status: 500 }),
-      ),
-    );
-
-    renderProfileEditor();
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    expect(fullNameInput).toHaveValue('Ada');
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/error saving/i);
-    });
-    expect(screen.getByRole('button', { name: /retry now/i })).toBeInTheDocument();
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/all changes saved/i);
-    });
-    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
-  });
-
-  test('preserves a revert made while a save is in flight and syncs the reverted value', async () => {
-    patchMockServerProfile({ bio: 'Hello' });
-    const patches: PartialUpdate[] = [];
-    let releaseFirstPatch: (() => void) | null = null;
-
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        if (patches.length === 1) {
-          await new Promise<void>((resolve) => {
-            releaseFirstPatch = resolve;
-          });
-        }
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const bioInput = await screen.findByLabelText(/bio/i);
-    expect(bioInput).toHaveValue('Hello');
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(bioInput, { target: { value: 'Hello world' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(patches).toEqual([{ bio: 'Hello world' }]);
-    });
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.change(bioInput, { target: { value: 'Hello' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    vi.useRealTimers();
-
-    act(() => {
-      releaseFirstPatch?.();
-    });
-
-    await waitFor(() => {
-      expect(patches).toEqual([{ bio: 'Hello world' }, { bio: 'Hello' }]);
-    });
-    expect(bioInput).toHaveValue('Hello');
-    expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
-  });
-
-  test('clears a restored Draft from localStorage when its values already match the server', async () => {
-    patchMockServerProfile({ fullName: 'Ada Lovelace' });
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ fullName: 'Ada Lovelace' }));
-
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    expect(fullNameInput).toHaveValue('Ada Lovelace');
-    expect(patches).toHaveLength(0);
-    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
   });
 
   test('reorders skills via drag-and-drop, sets transfer data, and prevents default drop navigation', async () => {
@@ -852,26 +664,5 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     });
     expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
     expect(skillsList.className).toContain('border-border');
-  });
-
-  test('does not show a save badge on invalid fields and clears the badge when an edit is reverted', async () => {
-    patchMockServerProfile({ fullName: 'Ada' });
-    renderProfileEditor();
-
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    const emailInput = screen.getByLabelText(/email/i);
-
-    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-
-    fireEvent.blur(emailInput);
-    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-
-    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
-    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
-
-    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
   });
 });

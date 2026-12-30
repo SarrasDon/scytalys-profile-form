@@ -9,7 +9,7 @@ import {
   TrashIcon,
 } from '../../../components/ui/icons';
 import type { Skill } from '../../../types/profile';
-import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
+import type { FieldSaveStatus } from '../model/profile-sync';
 import { validateSkillLabel } from '../model/validation';
 import { FieldSaveBadge, getFieldSaveBorderClassName } from './field-save-badge';
 import { getFieldInputClassName } from './profile-field';

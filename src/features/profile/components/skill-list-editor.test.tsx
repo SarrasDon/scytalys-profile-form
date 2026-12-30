@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '../../../components/ui/tooltip';
 import type { Skill } from '../../../types/profile';
-import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
+import type { FieldSaveStatus } from '../model/profile-sync';
 import { SkillListEditor } from './skill-list-editor';
 
 function renderSkillListEditor(props: {

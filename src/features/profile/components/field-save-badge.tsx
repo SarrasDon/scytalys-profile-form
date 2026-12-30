@@ -1,4 +1,4 @@
-import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
+import type { FieldSaveStatus } from '../model/profile-sync';
 
 interface FieldSaveBadgeProps {
   status: FieldSaveStatus | undefined;

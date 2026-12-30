@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
+import type { FieldSaveStatus } from '../model/profile-sync';
 import { FieldSaveBadge } from './field-save-badge';
 
 interface ProfileFieldInputProps {

@@ -58,8 +58,9 @@ docker run --rm -p 8080:8080 scytalys-profile-form
 ## Trade-offs
 
 - We skipped server-side optimistic concurrency checks (`If-Match` / HTTP 409 conflict banners) because a single-user profile editor does not justify that complexity ([ADR 0003](docs/adr/0003-skip-server-conflict-detection.md)).
-- Inline errors appear after a field loses focus and clear live as the user fixes the value. Invalid fields stay out of save requests while valid changed fields still save.
+- Inline errors appear after text and select fields lose focus, on change for `dateOfBirth`, and right away after a reload for any invalid restored Draft field. Valid restored Draft fields stay untouched on reload. Invalid fields stay out of save requests while valid changed fields still save.
 - Unsaved edits persist in `localStorage` across page reloads and sync automatically behind a brief restoring screen on reload.
+- Failed edits stay in the local Draft instead of rolling back so Retry now can resend them without losing work. Valid fields with pending edits show an amber Unsaved badge that turns red (Not saved) after retries fail, and the Skill List highlights its border in the same color.
 
 ## What I would improve with more time
 

@@ -44,12 +44,28 @@ describe('sanitizePartialUpdate', () => {
     expect(sanitized.skills).not.toBe(inputSkills);
   });
 
-  test('drops skills when any entry is null, an array, or missing string id or label', () => {
+  test('drops skills when any entry is null, an array, missing string id or label, or repeats a skill id', () => {
     expect(sanitizePartialUpdate({ skills: 'TypeScript' })).toEqual({});
     expect(sanitizePartialUpdate({ skills: [null] })).toEqual({});
     expect(sanitizePartialUpdate({ skills: [[]] })).toEqual({});
     expect(sanitizePartialUpdate({ skills: [{ id: 's1' }] })).toEqual({});
     expect(sanitizePartialUpdate({ skills: [{ label: 'React' }] })).toEqual({});
+    expect(
+      sanitizePartialUpdate({
+        skills: [
+          { id: 'dup', label: 'React' },
+          { id: 'dup', label: 'TypeScript' },
+        ],
+      }),
+    ).toEqual({});
+    expect(
+      sanitizeProfile({
+        skills: [
+          { id: 'dup', label: 'React' },
+          { id: 'dup', label: 'TypeScript' },
+        ],
+      }).skills,
+    ).toEqual([]);
   });
 });
 

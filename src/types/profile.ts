@@ -48,6 +48,20 @@ function isSkill(value: unknown): value is Skill {
   return typeof record.id === 'string' && typeof record.label === 'string';
 }
 
+function isValidSkillList(value: unknown): value is Skill[] {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  const seenIds = new Set<string>();
+  for (const item of value) {
+    if (!isSkill(item) || seenIds.has(item.id)) {
+      return false;
+    }
+    seenIds.add(item.id);
+  }
+  return true;
+}
+
 export function sanitizePartialUpdate(raw: unknown): PartialUpdate {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return {};
@@ -66,7 +80,7 @@ export function sanitizePartialUpdate(raw: unknown): PartialUpdate {
         sanitized.newsletterOptIn = value;
       }
     } else if (field === 'skills') {
-      if (Array.isArray(value) && value.every(isSkill)) {
+      if (isValidSkillList(value)) {
         sanitized.skills = value.map((skill) => ({ id: skill.id, label: skill.label }));
       }
     } else if (typeof value === 'string') {

@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createQueryClient } from '../../../lib/react-query';
 import { server } from '../../../testing/mocks/server';
 import { EMPTY_PROFILE, type Profile } from '../../../types/profile';
@@ -16,20 +16,74 @@ function createWrapper(queryClient: ReturnType<typeof createQueryClient>) {
   };
 }
 
-describe('useProfileAutoSave mount lifecycle guard', () => {
-  test('skips the disposed StrictMode mount pass during Draft restore and completes on the active mount', async () => {
+describe('useProfileAutoSave mount lifecycle guard and query reactivity', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('updates editor fields when a background refetch brings fresh server data while preserving unsaved local edits', async () => {
+    let serverData: Profile = {
+      ...EMPTY_PROFILE,
+      fullName: 'Ada Lovelace',
+      bio: 'Initial server bio',
+    };
+
+    server.use(
+      http.get('/api/profile', () => HttpResponse.json(serverData)),
+    );
+
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useProfileAutoSave(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(result.current.profile.fullName).toBe('Ada Lovelace');
+    expect(result.current.profile.bio).toBe('Initial server bio');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => {
+      result.current.updateField('bio', 'Local unsaved bio');
+    });
+
+    serverData = {
+      ...EMPTY_PROFILE,
+      fullName: 'Grace Hopper',
+      bio: 'Refetched server bio',
+    };
+
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.profile.fullName).toBe('Grace Hopper');
+    expect(result.current.profile.bio).toBe('Local unsaved bio');
+  });
+
+  test('preserves the active retry callback across StrictMode mount disposal during Draft restore', async () => {
     window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ fullName: 'Grace Hopper' }));
 
     const queryClient = createQueryClient();
     queryClient.setQueryData<Profile>(profileKeys.detail(), { ...EMPTY_PROFILE });
 
+    const savedProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Grace Hopper' };
     let patchRequests = 0;
-    const resolvers: Array<(profile: Profile) => void> = [];
+    let releaseFirstFailure: (() => void) | null = null;
+    let resolveRetry: ((profile: Profile) => void) | null = null;
     server.use(
       http.patch('/api/profile', async () => {
         patchRequests += 1;
+        if (patchRequests === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstFailure = resolve;
+          });
+          return HttpResponse.json({ message: 'Temporary failure' }, { status: 500 });
+        }
         const responseProfile = await new Promise<Profile>((resolve) => {
-          resolvers.push(resolve);
+          resolveRetry = resolve;
         });
         return HttpResponse.json(responseProfile);
       }),
@@ -41,14 +95,32 @@ describe('useProfileAutoSave mount lifecycle guard', () => {
     });
 
     await waitFor(() => {
-      expect(resolvers).toHaveLength(1);
+      expect(releaseFirstFailure).not.toBeNull();
     });
     expect(patchRequests).toBe(1);
     expect(result.current.isRestoringDraft).toBe(true);
 
-    const savedProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Grace Hopper' };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => {
+      releaseFirstFailure?.();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(result.current.saveState).toEqual({ status: 'retrying', retryAttempt: 1 });
+    expect(result.current.isRestoringDraft).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(resolveRetry).not.toBeNull();
+    });
+    expect(patchRequests).toBe(2);
+
     act(() => {
-      resolvers[0]?.(savedProfile);
+      resolveRetry?.(savedProfile);
     });
 
     await waitFor(() => {

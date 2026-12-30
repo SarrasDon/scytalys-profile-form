@@ -1,7 +1,6 @@
 import {
   sanitizePartialUpdate,
   sanitizeProfile,
-  type PartialUpdate,
   type Profile,
 } from '../types/profile';
 
@@ -79,15 +78,12 @@ function writeMockServerProfile(profile: Profile): Profile {
   return profile;
 }
 
-export function patchMockServerProfile(patch: PartialUpdate): Profile {
+export function patchMockServerProfile(patch: unknown): Profile {
   const current = readMockServerProfile();
-  const sanitizedPatch = sanitizePartialUpdate(patch);
-  const next: Profile = {
+  return writeMockServerProfile({
     ...current,
-    ...sanitizedPatch,
-    skills: sanitizedPatch.skills ?? current.skills,
-  };
-  return writeMockServerProfile(next);
+    ...sanitizePartialUpdate(patch),
+  });
 }
 
 export function resetMockServerProfile(): void {

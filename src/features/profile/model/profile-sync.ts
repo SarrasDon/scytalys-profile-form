@@ -60,7 +60,8 @@ export interface ProfileSyncOptions {
 }
 
 export interface ProfileSync {
-  getSnapshot(): ProfileSyncSnapshot;
+  getVersion(): number;
+  getSnapshot(serverProfile?: Profile): ProfileSyncSnapshot;
   subscribe(listener: () => void): () => void;
   editField<K extends ProfileField>(field: K, value: Profile[K]): void;
   blurField(field: ProfileField): void;
@@ -230,11 +231,9 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     isRestoringDraft: Object.keys(initialOverrides).length > 0,
   };
 
-  let cachedState: SyncState | null = null;
-  let cachedServerProfile: Profile | null = null;
-  let cachedSnapshot: ProfileSyncSnapshot | null = null;
-
   const listeners = new Set<() => void>();
+  let version = 0;
+  let confirmedServer: { readonly baseline: Profile; readonly profile: Profile } | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlight = false;
   let restoreInFlight = false;
@@ -248,7 +247,18 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
 
   function updateState(next: SyncState): void {
     state = next;
+    version += 1;
     emit();
+  }
+
+  function resolveServerProfile(candidate: Profile = getServerProfile()): Profile {
+    if (confirmedServer !== null) {
+      if (candidate === confirmedServer.baseline) {
+        return confirmedServer.profile;
+      }
+      confirmedServer = null;
+    }
+    return candidate;
   }
 
   function persistOverrides(overrides: PartialUpdate): void {
@@ -310,12 +320,12 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     );
   }
 
-  async function flush(serverProfileOverride?: Profile): Promise<void> {
+  async function flush(): Promise<void> {
     if (inFlight) {
       return;
     }
 
-    const serverProfile = serverProfileOverride ?? getServerProfile();
+    const serverProfile = resolveServerProfile();
     const { patch, sentRevisions } = buildPatch(state, serverProfile);
 
     if (Object.keys(patch).length === 0) {
@@ -355,6 +365,10 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }
       inFlight = false;
 
+      const currentCached = getServerProfile();
+      confirmedServer =
+        currentCached === updated ? null : { baseline: currentCached, profile: updated };
+
       const savedRevisions: FieldRevisions = { ...state.savedRevisions };
       const failedRevisions: FieldRevisions = { ...state.failedRevisions };
       for (const field of PROFILE_FIELDS) {
@@ -386,8 +400,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       const hasMoreValid = Object.keys(buildPatch(state, updated).patch).length > 0;
       if (hasMoreValid) {
         cancelDebounce();
-        emit();
-        void flush(updated);
+        void flush();
       } else {
         updateState({ ...state, saveState: { status: 'saved' } });
       }
@@ -397,7 +410,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }
       inFlight = false;
 
-      const latestServerProfile = serverProfileOverride ?? getServerProfile();
+      const latestServerProfile = resolveServerProfile();
       const overrides = pruneMatchingOverrides(state.overrides, latestServerProfile);
       if (Object.keys(overrides).length !== Object.keys(state.overrides).length) {
         persistOverrides(overrides);
@@ -437,20 +450,11 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
   }
 
   return {
-    getSnapshot() {
-      const serverProfile = getServerProfile();
-      if (
-        cachedSnapshot !== null &&
-        cachedState === state &&
-        cachedServerProfile === serverProfile
-      ) {
-        return cachedSnapshot;
-      }
-      const nextSnapshot = buildSnapshot(state, serverProfile, getReferenceDate?.());
-      cachedState = state;
-      cachedServerProfile = serverProfile;
-      cachedSnapshot = nextSnapshot;
-      return nextSnapshot;
+    getVersion() {
+      return version;
+    },
+    getSnapshot(serverProfile) {
+      return buildSnapshot(state, resolveServerProfile(serverProfile), getReferenceDate?.());
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -459,7 +463,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       };
     },
     editField(field, value) {
-      const serverProfile = getServerProfile();
+      const serverProfile = resolveServerProfile();
       const editRevisions: FieldRevisions = {
         ...state.editRevisions,
         [field]: state.editRevisions[field] + 1,

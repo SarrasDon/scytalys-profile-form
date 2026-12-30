@@ -72,7 +72,9 @@ export function useProfileAutoSave() {
     }),
   );
 
-  const snapshot = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
+  const serverProfile = profileQuery.data ?? EMPTY_PROFILE;
+  useSyncExternalStore(sync.subscribe, sync.getVersion, sync.getVersion);
+  const snapshot = sync.getSnapshot(serverProfile);
 
   // Advance mount generation before restoreDraft runs so disposed StrictMode passes cannot clobber retries or cache.
   useEffect(() => {

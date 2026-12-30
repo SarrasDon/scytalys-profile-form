@@ -109,7 +109,7 @@ describe('createLocalStorageDraftStorage', () => {
 });
 
 describe('createProfileSync', () => {
-  test('returns a referentially stable snapshot until internal state or serverProfile changes and exposes only UI fields', () => {
+  test('tracks a monotonic version for external store subscriptions and exposes only UI fields in getSnapshot', () => {
     let serverProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Ada' };
     const sync = createProfileSync({
       storage: createMemoryDraftStorage(),
@@ -117,6 +117,9 @@ describe('createProfileSync', () => {
       getReferenceDate: () => FIXED_DATE,
       savePatch: async () => serverProfile,
     });
+
+    const initialVersion = sync.getVersion();
+    expect(sync.getVersion()).toBe(initialVersion);
 
     const first = sync.getSnapshot();
     expect(Object.keys(first).sort()).toEqual([
@@ -126,19 +129,14 @@ describe('createProfileSync', () => {
       'profile',
       'saveState',
     ]);
-    expect(sync.getSnapshot()).toBe(first);
 
     serverProfile = { ...serverProfile, bio: 'Mathematician' };
-    const afterServerChange = sync.getSnapshot();
-    expect(afterServerChange).not.toBe(first);
-    expect(afterServerChange.profile.bio).toBe('Mathematician');
-    expect(sync.getSnapshot()).toBe(afterServerChange);
+    expect(sync.getSnapshot().profile.bio).toBe('Mathematician');
+    expect(sync.getVersion()).toBe(initialVersion);
 
     sync.editField('fullName', 'Ada Lovelace');
-    const afterEdit = sync.getSnapshot();
-    expect(afterEdit).not.toBe(afterServerChange);
-    expect(afterEdit.profile.fullName).toBe('Ada Lovelace');
-    expect(sync.getSnapshot()).toBe(afterEdit);
+    expect(sync.getVersion()).toBeGreaterThan(initialVersion);
+    expect(sync.getSnapshot().profile.fullName).toBe('Ada Lovelace');
 
     sync.dispose();
   });
@@ -345,13 +343,14 @@ describe('createProfileSync', () => {
     sync.dispose();
   });
 
-  test('passes the returned updated Profile directly into chained follow-up flushes even if getServerProfile is stale', async () => {
+  test('retains the last confirmed Profile across chained flushes and manual retries when getServerProfile is stale', async () => {
     vi.useFakeTimers();
     const staleServerProfile: Profile = { ...EMPTY_PROFILE, bio: 'Hello' };
     const storage = createMemoryDraftStorage();
     const patches: PartialUpdate[] = [];
     const firstRequest = createDeferred();
     const secondRequest = createDeferred();
+    const thirdRequest = createDeferred();
     let latestServerProfile: Profile = staleServerProfile;
 
     const sync = createProfileSync({
@@ -362,8 +361,10 @@ describe('createProfileSync', () => {
         patches.push(patch);
         if (patches.length === 1) {
           await firstRequest.promise;
-        } else {
+        } else if (patches.length === 2) {
           await secondRequest.promise;
+        } else {
+          await thirdRequest.promise;
         }
         latestServerProfile = { ...latestServerProfile, ...patch };
         return latestServerProfile;
@@ -375,7 +376,6 @@ describe('createProfileSync', () => {
     expect(patches).toEqual([{ bio: 'Hello world' }]);
 
     // Revert bio to 'Hello' while Request 1 is still saving 'Hello world'.
-    // If chained flush read staleServerProfile ('Hello'), it would wrongly skip sending { bio: 'Hello' }.
     sync.editField('bio', 'Hello');
     await vi.advanceTimersByTimeAsync(500);
 
@@ -384,10 +384,24 @@ describe('createProfileSync', () => {
 
     expect(patches).toEqual([{ bio: 'Hello world' }, { bio: 'Hello' }]);
 
-    secondRequest.resolve();
+    // Request 2 fails while getServerProfile still returns the stale pre-Request-1 object ('Hello').
+    secondRequest.reject(new Error('Server error'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({ bio: 'error' });
+    expect(storage.readCurrent()).toEqual({ bio: 'Hello' });
+
+    // Manual retry must still compare against 'Hello world' and resend { bio: 'Hello' }.
+    sync.retryNow();
+    expect(patches).toEqual([{ bio: 'Hello world' }, { bio: 'Hello' }, { bio: 'Hello' }]);
+
+    thirdRequest.resolve();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
+    expect(sync.getSnapshot().profile.bio).toBe('Hello');
+    expect(storage.readCurrent()).toBeNull();
     sync.dispose();
   });
 
@@ -398,7 +412,6 @@ describe('createProfileSync', () => {
     const patches: PartialUpdate[] = [];
     const firstRequest = createDeferred();
     const secondRequest = createDeferred();
-    let failNext = false;
 
     const sync = createProfileSync({
       storage,
@@ -414,9 +427,6 @@ describe('createProfileSync', () => {
         if (patches.length === 2) {
           await secondRequest.promise;
         }
-        if (failNext) {
-          throw new Error('Server error');
-        }
         serverProfile = { ...serverProfile, ...patch };
         return serverProfile;
       },
@@ -430,7 +440,6 @@ describe('createProfileSync', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(patches).toHaveLength(1);
 
-    failNext = true;
     firstRequest.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(patches).toEqual([{ fullName: 'Ada Lovelace' }, { bio: 'Mathematician' }]);
@@ -446,7 +455,6 @@ describe('createProfileSync', () => {
     expect(sync.getSnapshot().fieldSaveStatus).toEqual({ bio: 'error' });
     expect(storage.readCurrent()).toEqual({ bio: 'Mathematician' });
 
-    failNext = false;
     sync.retryNow();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -876,13 +884,15 @@ describe('createProfileSync', () => {
     sync.retryNow();
     expect(patches).toHaveLength(2);
     listener.mockClear();
+    const versionBeforeReject = sync.getVersion();
     const snapshotBeforeReject = sync.getSnapshot();
     sync.dispose();
     secondRequest.reject(new Error('Network down'));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(listener).not.toHaveBeenCalled();
-    expect(sync.getSnapshot()).toBe(snapshotBeforeReject);
+    expect(sync.getVersion()).toBe(versionBeforeReject);
+    expect(sync.getSnapshot()).toEqual(snapshotBeforeReject);
   });
 
   test('completes restoreDraft cleanly across React 19 StrictMode dispose and remount', async () => {

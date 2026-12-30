@@ -86,7 +86,7 @@ describe('Simulated Server HTTP handlers (/api/profile)', () => {
     });
   });
 
-  test('PATCH sanitizes malformed payload fields and rejects invalid JSON with 400', async () => {
+  test('PATCH sanitizes malformed payload fields, preserves existing skills on duplicate IDs, and rejects invalid JSON with 400 even under forceFailure', async () => {
     const badJsonResponse = await fetch('/api/profile', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -94,13 +94,33 @@ describe('Simulated Server HTTP handlers (/api/profile)', () => {
     });
     expect(badJsonResponse.status).toBe(400);
 
+    setNetworkSimulatorConfig({ forceFailure: true });
+    const badJsonWhileFailingResponse = await fetch('/api/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not valid json',
+    });
+    expect(badJsonWhileFailingResponse.status).toBe(400);
+    setNetworkSimulatorConfig({ forceFailure: false });
+
+    await fetch('/api/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        skills: [{ id: 's1', label: 'React' }],
+      }),
+    });
+
     const nonObjectResponse = await fetch('/api/profile', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(['not-an-object']),
     });
     expect(nonObjectResponse.status).toBe(200);
-    expect(await nonObjectResponse.json()).toEqual(EMPTY_PROFILE);
+    expect(await nonObjectResponse.json()).toEqual({
+      ...EMPTY_PROFILE,
+      skills: [{ id: 's1', label: 'React' }],
+    });
 
     const mixedPayloadResponse = await fetch('/api/profile', {
       method: 'PATCH',
@@ -109,7 +129,10 @@ describe('Simulated Server HTTP handlers (/api/profile)', () => {
         fullName: 'Alan Turing',
         email: 42,
         newsletterOptIn: 'true',
-        skills: [{ id: 's1', label: 'Math' }, { id: 9, label: 'Bad' }],
+        skills: [
+          { id: 'dup', label: 'Math' },
+          { id: 'dup', label: 'Logic' },
+        ],
         unknownKey: 'ignored',
       }),
     });
@@ -117,6 +140,7 @@ describe('Simulated Server HTTP handlers (/api/profile)', () => {
     expect(await mixedPayloadResponse.json()).toEqual({
       ...EMPTY_PROFILE,
       fullName: 'Alan Turing',
+      skills: [{ id: 's1', label: 'React' }],
     });
   });
 

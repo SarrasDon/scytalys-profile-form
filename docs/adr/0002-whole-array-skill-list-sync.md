@@ -1,6 +1,6 @@
-# Sync the skill list as a whole ordered array
+# Sync the Skill List as a whole ordered array
 
-When the user adds, removes, or reorders a skill, we send the complete ordered `skills` array as one field in the partial update. Each entry has a stable `id` and `label`. Untouched profile fields stay out of the request.
+When the user adds, removes, or reorders a Skill, we send the complete ordered `skills` array as one field in the Partial Update. Each entry has a stable `id` and `label`. Untouched Profile fields stay out of the request.
 
 ## Considered options
 
@@ -8,4 +8,4 @@ When the user adds, removes, or reorders a skill, we send the complete ordered `
 
 ## Consequences
 
-The server and client keep the same list order after any retry or page reload. A profile holds a small list of skills, so the request payload stays small.
+The server and client keep the same list order after any retry or page reload. A Profile holds a small Skill List, so the request payload stays small.

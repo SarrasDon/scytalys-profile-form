@@ -29,9 +29,9 @@ A per-field counter that increases with each user edit. It prevents a late serve
 _Avoid_: Version number, timestamp lock
 
 **Simulated Server**:
-An in-browser backend that stores the saved **Profile** and handles read and **Partial Update** requests without a remote server.
+An in-browser backend that stores the saved Profile and handles read and Partial Update requests without a remote server.
 _Avoid_: Mock server, fake backend, stub server
 
 **Network Simulator**:
-A control panel that configures latency, error rate, and forced failures on the **Simulated Server**, and resets both server and **Draft** state.
+A control panel that configures latency, error rate, and forced failures on the Simulated Server. It also resets both the server state and the Draft.
 _Avoid_: Debug bar, dev toolbar, chaos panel

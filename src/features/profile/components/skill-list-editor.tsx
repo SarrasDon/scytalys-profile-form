@@ -9,10 +9,13 @@ import {
   TrashIcon,
 } from '../../../components/ui/icons';
 import type { Skill } from '../../../types/profile';
+import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
 import { validateSkillLabel } from '../model/validation';
+import { FieldSaveBadge } from './field-save-badge';
 
 interface SkillListEditorProps {
   skills: readonly Skill[];
+  saveStatus: FieldSaveStatus | undefined;
   onChange: (nextSkills: Skill[]) => void;
 }
 
@@ -29,7 +32,13 @@ function reorderSkills(skills: readonly Skill[], fromIndex: number, toIndex: num
   return next;
 }
 
-export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
+export function SkillListEditor({ skills, saveStatus, onChange }: SkillListEditorProps) {
+  const listBorderClass =
+    saveStatus === 'error'
+      ? 'border-red-300'
+      : saveStatus === 'unsaved'
+        ? 'border-amber-300'
+        : 'border-border';
   const [inputValue, setInputValue] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -86,9 +95,12 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
     <section aria-labelledby="skills-heading" className="space-y-3 border-t border-border-subtle pt-6">
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <h2 id="skills-heading" className="text-xs font-semibold text-ink">
-            Skill List ({skills.length})
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="skills-heading" className="text-xs font-semibold text-ink">
+              Skill List ({skills.length})
+            </h2>
+            <FieldSaveBadge status={saveStatus} />
+          </div>
           <p className="mt-0.5 text-xs text-ink-muted">
             Order matters. Drag rows by the handle or use the arrow buttons to rank them.
           </p>
@@ -138,11 +150,13 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
       ) : null}
 
       {skills.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border bg-surface/70 px-4 py-5 text-center text-xs text-ink-muted">
+        <div
+          className={`rounded-md border border-dashed bg-surface/70 px-4 py-5 text-center text-xs text-ink-muted ${listBorderClass}`}
+        >
           No skills added yet.
         </div>
       ) : (
-        <ol className="overflow-hidden rounded-md border border-border bg-white">
+        <ol className={`overflow-hidden rounded-md border bg-white ${listBorderClass}`}>
           {skills.map((skill, index) => (
             <li
               key={skill.id}

@@ -28,6 +28,8 @@ export type SaveState =
   | { readonly status: 'saved' }
   | { readonly status: 'error' };
 
+export type FieldSaveStatus = 'unsaved' | 'error';
+
 const TEXT_DEBOUNCE_MS = 500;
 const DISCRETE_DEBOUNCE_MS = 150;
 export const RETRY_COUNT = 3;
@@ -236,9 +238,25 @@ export function useProfileAutoSave() {
     return errors;
   }, [profile, touched]);
 
+  const fieldSaveStatus = useMemo(() => {
+    const status: Partial<Record<ProfileField, FieldSaveStatus>> = {};
+    const pendingStatus: FieldSaveStatus = saveState.status === 'error' ? 'error' : 'unsaved';
+    for (const field of PROFILE_FIELDS) {
+      if (!(field in overrides)) {
+        continue;
+      }
+      if (validateProfileField(field, profile[field]) !== null) {
+        continue;
+      }
+      status[field] = pendingStatus;
+    }
+    return status;
+  }, [overrides, profile, saveState.status]);
+
   return {
     profile,
     fieldErrors,
+    fieldSaveStatus,
     saveState,
     isLoading: profileQuery.isLoading,
     isLoadError: profileQuery.isError,

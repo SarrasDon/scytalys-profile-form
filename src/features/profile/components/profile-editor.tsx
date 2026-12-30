@@ -2,8 +2,13 @@ import { Button } from '../../../components/ui/button';
 import { RefreshIcon } from '../../../components/ui/icons';
 import { Select } from '../../../components/ui/select';
 import { COUNTRIES } from '../../../types/profile';
-import { RETRY_COUNT, useProfileAutoSave, type SaveState } from '../hooks/use-profile-auto-save';
+import {
+  RETRY_COUNT,
+  useProfileAutoSave,
+  type SaveState,
+} from '../hooks/use-profile-auto-save';
 import { MAX_BIO_LENGTH } from '../model/validation';
+import { FieldSaveBadge } from './field-save-badge';
 import { NetworkSimulatorBar } from './network-simulator-bar';
 import { SkillListEditor } from './skill-list-editor';
 
@@ -38,6 +43,7 @@ export function ProfileEditor() {
   const {
     profile,
     fieldErrors,
+    fieldSaveStatus,
     saveState,
     isLoading,
     isLoadError,
@@ -132,12 +138,15 @@ export function ProfileEditor() {
           <form onSubmit={(event) => event.preventDefault()} noValidate className="space-y-6">
             <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="fullName" className="block text-xs font-semibold text-ink">
-                  Full name{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="fullName" className="block text-xs font-semibold text-ink">
+                    Full name{' '}
+                    <span aria-hidden="true" className="text-red-600">
+                      *
+                    </span>
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.fullName} />
+                </div>
                 <input
                   id="fullName"
                   name="fullName"
@@ -163,12 +172,15 @@ export function ProfileEditor() {
               </div>
 
               <div>
-                <label htmlFor="email" className="block text-xs font-semibold text-ink">
-                  Email{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="email" className="block text-xs font-semibold text-ink">
+                    Email{' '}
+                    <span aria-hidden="true" className="text-red-600">
+                      *
+                    </span>
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.email} />
+                </div>
                 <input
                   id="email"
                   name="email"
@@ -194,9 +206,12 @@ export function ProfileEditor() {
               </div>
 
               <div>
-                <label htmlFor="phone" className="block text-xs font-semibold text-ink">
-                  Phone
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="phone" className="block text-xs font-semibold text-ink">
+                    Phone
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.phone} />
+                </div>
                 <input
                   id="phone"
                   name="phone"
@@ -221,12 +236,15 @@ export function ProfileEditor() {
               </div>
 
               <div>
-                <label htmlFor="country" className="block text-xs font-semibold text-ink">
-                  Country{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="country" className="block text-xs font-semibold text-ink">
+                    Country{' '}
+                    <span aria-hidden="true" className="text-red-600">
+                      *
+                    </span>
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.country} />
+                </div>
                 <Select
                   id="country"
                   value={profile.country}
@@ -247,15 +265,18 @@ export function ProfileEditor() {
               </div>
 
               <div>
-                <label
-                  htmlFor="dateOfBirth"
-                  className="block text-xs font-semibold text-ink"
-                >
-                  Date of birth{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="dateOfBirth"
+                    className="block text-xs font-semibold text-ink"
+                  >
+                    Date of birth{' '}
+                    <span aria-hidden="true" className="text-red-600">
+                      *
+                    </span>
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.dateOfBirth} />
+                </div>
                 <input
                   id="dateOfBirth"
                   name="dateOfBirth"
@@ -285,12 +306,15 @@ export function ProfileEditor() {
               </div>
 
               <div>
-                <label
-                  htmlFor="newsletterOptIn"
-                  className="block text-xs font-semibold text-ink"
-                >
-                  Newsletter opt-in
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="newsletterOptIn"
+                    className="block text-xs font-semibold text-ink"
+                  >
+                    Newsletter opt-in
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.newsletterOptIn} />
+                </div>
                 <div className="relative mt-1.5">
                   <input
                     id="newsletterOptIn"
@@ -332,10 +356,13 @@ export function ProfileEditor() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between">
-                <label htmlFor="bio" className="block text-xs font-semibold text-ink">
-                  Bio
-                </label>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="bio" className="block text-xs font-semibold text-ink">
+                    Bio
+                  </label>
+                  <FieldSaveBadge status={fieldSaveStatus.bio} />
+                </div>
                 <span
                   className={`text-xs font-medium ${
                     profile.bio.length > MAX_BIO_LENGTH ? 'text-red-600' : 'text-ink-muted'
@@ -365,6 +392,7 @@ export function ProfileEditor() {
 
             <SkillListEditor
               skills={profile.skills}
+              saveStatus={fieldSaveStatus.skills}
               onChange={(nextSkills) => updateField('skills', nextSkills)}
             />
           </form>

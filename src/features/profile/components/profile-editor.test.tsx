@@ -776,4 +776,136 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       'Clear mock server data and local draft, then reload',
     );
   });
+
+  test('shows Unsaved while a field edit is pending, switches to Not saved on failure, and clears after retry succeeds', async () => {
+    let attempts = 0;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        attempts += 1;
+        const body = (await request.json()) as PartialUpdate;
+        if (attempts <= 4) {
+          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByText(/^not saved$/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry now/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+    });
+    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+  });
+
+  test('shows Unsaved and Not saved indicators on Skill List when reordering fails, then clears on retry', async () => {
+    patchMockServerProfile({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+
+    let attempts = 0;
+    server.use(
+      http.patch('/api/profile', async ({ request }) => {
+        attempts += 1;
+        const body = (await request.json()) as PartialUpdate;
+        if (attempts <= 4) {
+          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
+        }
+        return HttpResponse.json(patchMockServerProfile(body));
+      }),
+    );
+
+    renderProfileEditor();
+    const moveUpButton = await screen.findByRole('button', { name: /move typescript up/i });
+    const skillsList = screen.getByRole('list');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    fireEvent.click(moveUpButton);
+
+    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
+    expect(skillsList.className).toContain('border-amber-300');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByText(/^not saved$/i)).toBeInTheDocument();
+    });
+    expect(skillsList.className).toContain('border-red-300');
+
+    fireEvent.click(screen.getByRole('button', { name: /retry now/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+    });
+    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
+    expect(skillsList.className).toContain('border-border');
+  });
+
+  test('does not show a save badge on invalid fields and clears the badge when an edit is reverted', async () => {
+    patchMockServerProfile({ fullName: 'Ada' });
+    renderProfileEditor();
+
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    const emailInput = screen.getByLabelText(/email/i);
+
+    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+
+    fireEvent.blur(emailInput);
+    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada' } });
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+  });
 });

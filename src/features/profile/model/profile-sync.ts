@@ -1,6 +1,6 @@
 import {
   PROFILE_FIELDS,
-  type FieldRevisions,
+  sanitizePartialUpdate,
   type PartialUpdate,
   type Profile,
   type ProfileField,
@@ -13,6 +13,8 @@ export const DRAFT_STORAGE_KEY = 'scytalys:client-draft:profile';
 const TEXT_DEBOUNCE_MS = 500;
 const DISCRETE_DEBOUNCE_MS = 150;
 const TEXT_FIELDS = new Set<ProfileField>(['fullName', 'email', 'phone', 'bio']);
+
+type FieldRevisions = Record<ProfileField, number>;
 
 export type SaveState =
   | { readonly status: 'idle' }
@@ -30,6 +32,14 @@ export interface DraftStorage {
 }
 
 export interface ProfileSyncSnapshot {
+  readonly profile: Profile;
+  readonly fieldErrors: Partial<Record<ProfileField, string>>;
+  readonly fieldSaveStatus: Partial<Record<ProfileField, FieldSaveStatus>>;
+  readonly saveState: SaveState;
+  readonly isRestoringDraft: boolean;
+}
+
+interface SyncState {
   readonly overrides: PartialUpdate;
   readonly editRevisions: FieldRevisions;
   readonly savedRevisions: FieldRevisions;
@@ -37,12 +47,6 @@ export interface ProfileSyncSnapshot {
   readonly touched: Partial<Record<ProfileField, boolean>>;
   readonly saveState: SaveState;
   readonly isRestoringDraft: boolean;
-}
-
-export interface ProfileView {
-  readonly profile: Profile;
-  readonly fieldErrors: Partial<Record<ProfileField, string>>;
-  readonly fieldSaveStatus: Partial<Record<ProfileField, FieldSaveStatus>>;
 }
 
 export interface ProfileSyncOptions {
@@ -65,43 +69,6 @@ export interface ProfileSync {
   dispose(): void;
 }
 
-function isSkill(value: unknown): value is Skill {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return typeof record.id === 'string' && typeof record.label === 'string';
-}
-
-function sanitizeDraft(raw: unknown): PartialUpdate {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return {};
-  }
-
-  const record = raw as Record<string, unknown>;
-  const sanitized: PartialUpdate = {};
-
-  for (const field of PROFILE_FIELDS) {
-    if (!(field in record)) {
-      continue;
-    }
-    const value = record[field];
-    if (field === 'newsletterOptIn') {
-      if (typeof value === 'boolean') {
-        sanitized.newsletterOptIn = value;
-      }
-    } else if (field === 'skills') {
-      if (Array.isArray(value) && value.every(isSkill)) {
-        sanitized.skills = value.map((skill) => ({ id: skill.id, label: skill.label }));
-      }
-    } else if (typeof value === 'string') {
-      sanitized[field] = value;
-    }
-  }
-
-  return sanitized;
-}
-
 export function createLocalStorageDraftStorage(): DraftStorage {
   return {
     load(): PartialUpdate {
@@ -110,7 +77,7 @@ export function createLocalStorageDraftStorage(): DraftStorage {
         if (raw === null) {
           return {};
         }
-        return sanitizeDraft(JSON.parse(raw) as unknown);
+        return sanitizePartialUpdate(JSON.parse(raw) as unknown);
       } catch {
         return {};
       }
@@ -203,37 +170,43 @@ function getInvalidDraftFields(
   return invalid;
 }
 
-export function selectProfileView(
-  snapshot: ProfileSyncSnapshot,
+function buildSnapshot(
+  state: SyncState,
   serverProfile: Profile,
   referenceDate?: Date,
-): ProfileView {
+): ProfileSyncSnapshot {
   const profile: Profile = { ...serverProfile };
   const fieldErrors: Partial<Record<ProfileField, string>> = {};
   const fieldSaveStatus: Partial<Record<ProfileField, FieldSaveStatus>> = {};
 
   for (const field of PROFILE_FIELDS) {
-    const hasOverride = field in snapshot.overrides && snapshot.overrides[field] !== undefined;
+    const hasOverride = field in state.overrides && state.overrides[field] !== undefined;
     const value = hasOverride
-      ? (snapshot.overrides[field] as Profile[typeof field])
+      ? (state.overrides[field] as Profile[typeof field])
       : serverProfile[field];
     setField(profile, field, value);
 
-    const needsValidation = Boolean(snapshot.touched[field]) || hasOverride;
+    const needsValidation = Boolean(state.touched[field]) || hasOverride;
     const error = needsValidation ? validateProfileField(field, value, referenceDate) : null;
 
-    if (snapshot.touched[field] && error !== null) {
+    if (state.touched[field] && error !== null) {
       fieldErrors[field] = error;
     }
 
     if (hasOverride && error === null) {
-      const editRev = snapshot.editRevisions[field];
-      const failedRev = snapshot.failedRevisions[field];
+      const editRev = state.editRevisions[field];
+      const failedRev = state.failedRevisions[field];
       fieldSaveStatus[field] = failedRev > 0 && failedRev === editRev ? 'error' : 'unsaved';
     }
   }
 
-  return { profile, fieldErrors, fieldSaveStatus };
+  return {
+    profile,
+    fieldErrors,
+    fieldSaveStatus,
+    saveState: state.saveState,
+    isRestoringDraft: state.isRestoringDraft,
+  };
 }
 
 export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
@@ -247,7 +220,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     }
   }
 
-  let snapshot: ProfileSyncSnapshot = {
+  let state: SyncState = {
     overrides: initialOverrides,
     editRevisions: initialEditRevisions,
     savedRevisions: createZeroRevisions(),
@@ -256,6 +229,10 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     saveState: { status: 'idle' },
     isRestoringDraft: Object.keys(initialOverrides).length > 0,
   };
+
+  let cachedState: SyncState | null = null;
+  let cachedServerProfile: Profile | null = null;
+  let cachedSnapshot: ProfileSyncSnapshot | null = null;
 
   const listeners = new Set<() => void>();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -269,8 +246,8 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     }
   }
 
-  function updateSnapshot(next: ProfileSyncSnapshot): void {
-    snapshot = next;
+  function updateState(next: SyncState): void {
+    state = next;
     emit();
   }
 
@@ -290,7 +267,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
   }
 
   function buildPatch(
-    state: Pick<ProfileSyncSnapshot, 'overrides' | 'editRevisions' | 'savedRevisions'>,
+    currentState: Pick<SyncState, 'overrides' | 'editRevisions' | 'savedRevisions'>,
     serverProfile: Profile,
   ): {
     patch: PartialUpdate;
@@ -301,14 +278,14 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     const referenceDate = getReferenceDate?.();
 
     for (const field of PROFILE_FIELDS) {
-      const editRev = state.editRevisions[field];
-      if (editRev <= state.savedRevisions[field]) {
+      const editRev = currentState.editRevisions[field];
+      if (editRev <= currentState.savedRevisions[field]) {
         continue;
       }
 
       const value =
-        field in state.overrides && state.overrides[field] !== undefined
-          ? (state.overrides[field] as Profile[typeof field])
+        field in currentState.overrides && currentState.overrides[field] !== undefined
+          ? (currentState.overrides[field] as Profile[typeof field])
           : serverProfile[field];
 
       if (areFieldValuesEqual(field, value, serverProfile[field])) {
@@ -333,36 +310,36 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     );
   }
 
-  async function flush(): Promise<void> {
+  async function flush(serverProfileOverride?: Profile): Promise<void> {
     if (inFlight) {
       return;
     }
 
-    const serverProfile = getServerProfile();
-    const { patch, sentRevisions } = buildPatch(snapshot, serverProfile);
+    const serverProfile = serverProfileOverride ?? getServerProfile();
+    const { patch, sentRevisions } = buildPatch(state, serverProfile);
 
     if (Object.keys(patch).length === 0) {
-      const pruned = pruneMatchingOverrides(snapshot.overrides, serverProfile);
-      const changedOverrides = Object.keys(pruned).length !== Object.keys(snapshot.overrides).length;
+      const pruned = pruneMatchingOverrides(state.overrides, serverProfile);
+      const changedOverrides = Object.keys(pruned).length !== Object.keys(state.overrides).length;
       if (changedOverrides) {
         persistOverrides(pruned);
       }
       const hasDrafts = Object.keys(pruned).length > 0;
       const nextSaveState: SaveState =
-        !hasDrafts || snapshot.saveState.status === 'error'
+        !hasDrafts || state.saveState.status === 'error'
           ? { status: 'idle' }
-          : snapshot.saveState.status === 'saving'
+          : state.saveState.status === 'saving'
             ? { status: 'saved' }
-            : snapshot.saveState;
-      if (changedOverrides || nextSaveState !== snapshot.saveState) {
-        updateSnapshot({ ...snapshot, overrides: pruned, saveState: nextSaveState });
+            : state.saveState;
+      if (changedOverrides || nextSaveState !== state.saveState) {
+        updateState({ ...state, overrides: pruned, saveState: nextSaveState });
       }
       return;
     }
 
     inFlight = true;
     const requestEpoch = epoch;
-    updateSnapshot({ ...snapshot, saveState: { status: 'saving' } });
+    updateState({ ...state, saveState: { status: 'saving' } });
 
     try {
       const updated = await savePatch(patch, {
@@ -370,7 +347,7 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
           if (requestEpoch !== epoch) {
             return;
           }
-          updateSnapshot({ ...snapshot, saveState: { status: 'retrying', retryAttempt } });
+          updateState({ ...state, saveState: { status: 'retrying', retryAttempt } });
         },
       });
       if (requestEpoch !== epoch) {
@@ -378,8 +355,8 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }
       inFlight = false;
 
-      const savedRevisions: FieldRevisions = { ...snapshot.savedRevisions };
-      const failedRevisions: FieldRevisions = { ...snapshot.failedRevisions };
+      const savedRevisions: FieldRevisions = { ...state.savedRevisions };
+      const failedRevisions: FieldRevisions = { ...state.failedRevisions };
       for (const field of PROFILE_FIELDS) {
         const sent = sentRevisions[field];
         if (sent !== undefined && sent > savedRevisions[field]) {
@@ -392,27 +369,27 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
 
       // Keep local overrides only when edited again in flight to a value different from what saved.
       const overrides = filterOverrides(
-        snapshot.overrides,
+        state.overrides,
         (field, value) =>
-          snapshot.editRevisions[field] > savedRevisions[field] &&
+          state.editRevisions[field] > savedRevisions[field] &&
           !areFieldValuesEqual(field, value, updated[field]),
       );
       persistOverrides(overrides);
 
-      snapshot = {
-        ...snapshot,
+      state = {
+        ...state,
         overrides,
         savedRevisions,
         failedRevisions,
       };
 
-      const hasMoreValid = Object.keys(buildPatch(snapshot, updated).patch).length > 0;
+      const hasMoreValid = Object.keys(buildPatch(state, updated).patch).length > 0;
       if (hasMoreValid) {
         cancelDebounce();
         emit();
-        void flush();
+        void flush(updated);
       } else {
-        updateSnapshot({ ...snapshot, saveState: { status: 'saved' } });
+        updateState({ ...state, saveState: { status: 'saved' } });
       }
     } catch {
       if (requestEpoch !== epoch) {
@@ -420,13 +397,13 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }
       inFlight = false;
 
-      const latestServerProfile = getServerProfile();
-      const overrides = pruneMatchingOverrides(snapshot.overrides, latestServerProfile);
-      if (Object.keys(overrides).length !== Object.keys(snapshot.overrides).length) {
+      const latestServerProfile = serverProfileOverride ?? getServerProfile();
+      const overrides = pruneMatchingOverrides(state.overrides, latestServerProfile);
+      if (Object.keys(overrides).length !== Object.keys(state.overrides).length) {
         persistOverrides(overrides);
       }
 
-      const failedRevisions: FieldRevisions = { ...snapshot.failedRevisions };
+      const failedRevisions: FieldRevisions = { ...state.failedRevisions };
       for (const field of PROFILE_FIELDS) {
         if (!(field in overrides)) {
           failedRevisions[field] = 0;
@@ -443,15 +420,15 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
           buildPatch(
             {
               overrides,
-              editRevisions: snapshot.editRevisions,
-              savedRevisions: snapshot.savedRevisions,
+              editRevisions: state.editRevisions,
+              savedRevisions: state.savedRevisions,
             },
             latestServerProfile,
           ).patch,
         ).length > 0;
 
-      updateSnapshot({
-        ...snapshot,
+      updateState({
+        ...state,
         overrides,
         failedRevisions,
         saveState: hasPendingValid ? { status: 'error' } : { status: 'idle' },
@@ -460,7 +437,21 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
   }
 
   return {
-    getSnapshot: () => snapshot,
+    getSnapshot() {
+      const serverProfile = getServerProfile();
+      if (
+        cachedSnapshot !== null &&
+        cachedState === state &&
+        cachedServerProfile === serverProfile
+      ) {
+        return cachedSnapshot;
+      }
+      const nextSnapshot = buildSnapshot(state, serverProfile, getReferenceDate?.());
+      cachedState = state;
+      cachedServerProfile = serverProfile;
+      cachedSnapshot = nextSnapshot;
+      return nextSnapshot;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -470,11 +461,11 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
     editField(field, value) {
       const serverProfile = getServerProfile();
       const editRevisions: FieldRevisions = {
-        ...snapshot.editRevisions,
-        [field]: snapshot.editRevisions[field] + 1,
+        ...state.editRevisions,
+        [field]: state.editRevisions[field] + 1,
       };
-      const overrides: PartialUpdate = { ...snapshot.overrides };
-      const failedRevisions: FieldRevisions = { ...snapshot.failedRevisions };
+      const overrides: PartialUpdate = { ...state.overrides };
+      const failedRevisions: FieldRevisions = { ...state.failedRevisions };
       if (!inFlight && areFieldValuesEqual(field, value, serverProfile[field])) {
         delete overrides[field];
         failedRevisions[field] = 0;
@@ -483,20 +474,20 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }
       persistOverrides(overrides);
       const touched =
-        field === 'dateOfBirth' && !snapshot.touched.dateOfBirth
-          ? { ...snapshot.touched, dateOfBirth: true }
-          : snapshot.touched;
+        field === 'dateOfBirth' && !state.touched.dateOfBirth
+          ? { ...state.touched, dateOfBirth: true }
+          : state.touched;
       const saveState: SaveState =
-        snapshot.saveState.status === 'error' &&
+        state.saveState.status === 'error' &&
         Object.keys(
           buildPatch(
-            { overrides, editRevisions, savedRevisions: snapshot.savedRevisions },
+            { overrides, editRevisions, savedRevisions: state.savedRevisions },
             serverProfile,
           ).patch,
         ).length === 0
           ? { status: 'idle' }
-          : snapshot.saveState;
-      updateSnapshot({ ...snapshot, overrides, editRevisions, failedRevisions, touched, saveState });
+          : state.saveState;
+      updateState({ ...state, overrides, editRevisions, failedRevisions, touched, saveState });
 
       cancelDebounce();
       const delayMs = TEXT_FIELDS.has(field) ? TEXT_DEBOUNCE_MS : DISCRETE_DEBOUNCE_MS;
@@ -506,16 +497,16 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
       }, delayMs);
     },
     blurField(field) {
-      if (snapshot.touched[field]) {
+      if (state.touched[field]) {
         return;
       }
-      updateSnapshot({
-        ...snapshot,
-        touched: { ...snapshot.touched, [field]: true },
+      updateState({
+        ...state,
+        touched: { ...state.touched, [field]: true },
       });
     },
     restoreDraft() {
-      if (!snapshot.isRestoringDraft || restoreInFlight) {
+      if (!state.isRestoringDraft || restoreInFlight) {
         return;
       }
       restoreInFlight = true;
@@ -525,8 +516,8 @@ export function createProfileSync(options: ProfileSyncOptions): ProfileSync {
           return;
         }
         restoreInFlight = false;
-        if (snapshot.isRestoringDraft) {
-          updateSnapshot({ ...snapshot, isRestoringDraft: false });
+        if (state.isRestoringDraft) {
+          updateState({ ...state, isRestoringDraft: false });
         }
       });
     },

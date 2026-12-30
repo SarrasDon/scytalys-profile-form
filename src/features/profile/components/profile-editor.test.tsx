@@ -1,14 +1,49 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '../../../components/ui/tooltip';
 import { createQueryClient } from '../../../lib/react-query';
-import { patchMockServerProfile } from '../../../mocks/db';
+import { patchMockServerProfile, setNetworkSimulatorConfig } from '../../../mocks/db';
 import { server } from '../../../testing/mocks/server';
 import type { PartialUpdate } from '../../../types/profile';
 import { DRAFT_STORAGE_KEY } from '../model/profile-sync';
 import { ProfileEditor } from '../index';
+
+const activeListeners: Array<() => void> = [];
+
+afterEach(() => {
+  while (activeListeners.length > 0) {
+    activeListeners.pop()?.();
+  }
+});
+
+function observeProfilePatches() {
+  const patches: PartialUpdate[] = [];
+  let count = 0;
+
+  const listener = ({ request }: { request: Request }) => {
+    if (request.method === 'PATCH' && new URL(request.url).pathname === '/api/profile') {
+      count += 1;
+      void request
+        .clone()
+        .json()
+        .then((body) => {
+          patches.push(body as PartialUpdate);
+        });
+    }
+  };
+
+  server.events.on('request:start', listener);
+  activeListeners.push(() => {
+    server.events.removeListener('request:start', listener);
+  });
+
+  return {
+    patches,
+    getCount: () => count,
+  };
+}
 
 function renderProfileEditor() {
   const queryClient = createQueryClient();
@@ -35,14 +70,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('debounces text edits for 500ms and saves a Partial Update', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
@@ -73,14 +101,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('batches discrete control changes within 150ms into one Partial Update', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const countrySelect = await screen.findByLabelText(/country/i);
@@ -112,14 +133,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('shows blur-then-live inline errors and never sends invalid fields while saving valid ones', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const emailInput = await screen.findByLabelText(/email/i);
@@ -213,18 +227,83 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
   });
 
-  test('retries failed saves 3 times with backoff and recovers via Retry now without losing edits', async () => {
-    let attempts = 0;
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        attempts += 1;
-        const body = (await request.json()) as PartialUpdate;
-        if (attempts <= 4) {
-          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
-        }
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+  test('retries failed saves 3 times with backoff, updates badges and Skill List borders, and recovers via Retry now', async () => {
+    patchMockServerProfile({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+    setNetworkSimulatorConfig({ forceFailure: true });
+    const { getCount } = observeProfilePatches();
+
+    renderProfileEditor();
+    const fullNameInput = await screen.findByLabelText(/full name/i);
+    const moveUpButton = screen.getByRole('button', { name: /move typescript up/i });
+    const skillsList = screen.getByRole('list');
+
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
+    fireEvent.click(moveUpButton);
+
+    expect(screen.getAllByText(/^unsaved$/i)).toHaveLength(2);
+    expect(skillsList.className).toContain('border-amber-300');
+
+    // Discrete skill reorder resets debounce to 150ms and sends both fields together.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Retrying save (1/3)...');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Retrying save (2/3)...');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Retrying save (3/3)...');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/error saving/i);
+    });
+    expect(getCount()).toBe(4);
+    expect(fullNameInput).toHaveValue('Ada Lovelace');
+    expect(screen.getAllByText(/^not saved$/i)).toHaveLength(2);
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+    expect(skillsList.className).toContain('border-red-300');
+
+    const retryButton = screen.getByRole('button', { name: /retry now/i });
+    fireEvent.focus(retryButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Retry saving pending changes');
+
+    setNetworkSimulatorConfig({ forceFailure: false });
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
+    });
+    expect(getCount()).toBe(5);
+    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
+    expect(skillsList.className).toContain('border-border');
+  });
+
+  test('recovers automatically during backoff when a retry succeeds without clicking Retry now', async () => {
+    setNetworkSimulatorConfig({ forceFailure: true });
+    const { getCount } = observeProfilePatches();
 
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
@@ -235,46 +314,25 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
+    expect(screen.getByRole('status')).toHaveTextContent('Retrying save (1/3)...');
 
+    setNetworkSimulatorConfig({ forceFailure: false });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
     });
 
     vi.useRealTimers();
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/error saving/i);
-    });
-    expect(attempts).toBe(4);
-    expect(fullNameInput).toHaveValue('Ada Lovelace');
-
-    const retryButton = screen.getByRole('button', { name: /retry now/i });
-    fireEvent.focus(retryButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Retry saving pending changes');
-    fireEvent.click(retryButton);
-
-    await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
     });
-    expect(attempts).toBe(5);
+    expect(getCount()).toBe(2);
     expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
   });
 
   test('adds, reorders with keyboard buttons, removes skills, and syncs the full ordered skills array with stable IDs', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const skillInput = await screen.findByLabelText(/add a skill/i);
@@ -369,14 +427,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('shows a validation error immediately when changing date of birth to an underage date without blurring', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const dobInput = await screen.findByLabelText(/date of birth/i);
@@ -407,14 +458,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('selects a country with keyboard navigation and auto-saves it', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const countrySelect = await screen.findByLabelText(/country/i);
@@ -437,14 +481,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
   });
 
   test('filters countries while typing without auto-saving until an option is selected', async () => {
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
+    const { patches } = observeProfilePatches();
 
     renderProfileEditor();
     const countryInput = await screen.findByLabelText(/country/i);
@@ -471,198 +508,5 @@ describe('ProfileEditor debounced auto-save and validation', () => {
       expect(patches).toEqual([{ country: 'GR' }]);
     });
     expect(countryInput).toHaveValue('Greece');
-  });
-
-  test('reorders skills via drag-and-drop, sets transfer data, and prevents default drop navigation', async () => {
-    patchMockServerProfile({
-      skills: [
-        { id: 's1', label: 'React' },
-        { id: 's2', label: 'TypeScript' },
-      ],
-    });
-    const patches: PartialUpdate[] = [];
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        const body = (await request.json()) as PartialUpdate;
-        patches.push(body);
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const reactItem = (await screen.findByText('React')).closest('li');
-    const tsItem = screen.getByText('TypeScript').closest('li');
-    expect(reactItem).not.toBeNull();
-    expect(tsItem).not.toBeNull();
-
-    const dataTransfer = { setData: vi.fn() };
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-
-    fireEvent.dragStart(reactItem as HTMLLIElement, { dataTransfer });
-    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '0');
-
-    fireEvent.dragOver(tsItem as HTMLLIElement);
-    const dropNotCancelled = fireEvent.drop(tsItem as HTMLLIElement);
-    expect(dropNotCancelled).toBe(false);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(150);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(patches).toEqual([
-        {
-          skills: [
-            { id: 's2', label: 'TypeScript' },
-            { id: 's1', label: 'React' },
-          ],
-        },
-      ]);
-    });
-  });
-
-  test('shows accessible tooltips on skill icon-buttons without native title attributes', async () => {
-    patchMockServerProfile({
-      skills: [
-        { id: 's1', label: 'React' },
-        { id: 's2', label: 'TypeScript' },
-      ],
-    });
-
-    renderProfileEditor();
-    const moveUpButton = await screen.findByRole('button', { name: /move typescript up/i });
-    const moveDownButton = screen.getByRole('button', { name: /move react down/i });
-    const removeButton = screen.getByRole('button', { name: /remove react/i });
-
-    expect(moveUpButton).not.toHaveAttribute('title');
-    expect(moveDownButton).not.toHaveAttribute('title');
-    expect(removeButton).not.toHaveAttribute('title');
-
-    fireEvent.focus(moveUpButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Move up');
-
-    fireEvent.blur(moveUpButton);
-    fireEvent.focus(removeButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove');
-  });
-
-  test('shows tooltip on the Add skill button', async () => {
-    renderProfileEditor();
-    const addSkillButton = await screen.findByRole('button', { name: /^add skill$/i });
-
-    fireEvent.focus(addSkillButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add this skill to your list');
-  });
-
-  test('shows Unsaved while a field edit is pending, switches to Not saved on failure, and clears after retry succeeds', async () => {
-    let attempts = 0;
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        attempts += 1;
-        const body = (await request.json()) as PartialUpdate;
-        if (attempts <= 4) {
-          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
-        }
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const fullNameInput = await screen.findByLabelText(/full name/i);
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-
-    fireEvent.change(fullNameInput, { target: { value: 'Ada Lovelace' } });
-    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(screen.getByText(/^not saved$/i)).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /retry now/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
-    });
-    expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-  });
-
-  test('shows Unsaved and Not saved indicators on Skill List when reordering fails, then clears on retry', async () => {
-    patchMockServerProfile({
-      skills: [
-        { id: 's1', label: 'React' },
-        { id: 's2', label: 'TypeScript' },
-      ],
-    });
-
-    let attempts = 0;
-    server.use(
-      http.patch('/api/profile', async ({ request }) => {
-        attempts += 1;
-        const body = (await request.json()) as PartialUpdate;
-        if (attempts <= 4) {
-          return HttpResponse.json({ message: 'Server error' }, { status: 500 });
-        }
-        return HttpResponse.json(patchMockServerProfile(body));
-      }),
-    );
-
-    renderProfileEditor();
-    const moveUpButton = await screen.findByRole('button', { name: /move typescript up/i });
-    const skillsList = screen.getByRole('list');
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    fireEvent.click(moveUpButton);
-
-    expect(screen.getByText(/^unsaved$/i)).toBeInTheDocument();
-    expect(skillsList.className).toContain('border-amber-300');
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(150);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(screen.getByText(/^not saved$/i)).toBeInTheDocument();
-    });
-    expect(skillsList.className).toContain('border-red-300');
-
-    fireEvent.click(screen.getByRole('button', { name: /retry now/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
-    });
-    expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
-    expect(skillsList.className).toContain('border-border');
   });
 });

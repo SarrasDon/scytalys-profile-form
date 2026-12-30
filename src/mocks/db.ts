@@ -1,4 +1,9 @@
-import { EMPTY_PROFILE, type PartialUpdate, type Profile } from '../types/profile';
+import {
+  sanitizePartialUpdate,
+  sanitizeProfile,
+  type PartialUpdate,
+  type Profile,
+} from '../types/profile';
 
 export const MOCK_SERVER_PROFILE_KEY = 'scytalys:mock-server:profile';
 
@@ -57,24 +62,15 @@ export function readMockServerProfile(): Profile {
   try {
     const raw = window.localStorage.getItem(MOCK_SERVER_PROFILE_KEY);
     if (!raw) {
-      return { ...EMPTY_PROFILE, skills: [] };
+      return sanitizeProfile(null);
     }
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) {
-      return { ...EMPTY_PROFILE, skills: [] };
-    }
-    const record = parsed as Partial<Profile>;
-    return {
-      ...EMPTY_PROFILE,
-      ...record,
-      skills: Array.isArray(record.skills) ? record.skills : [],
-    };
+    return sanitizeProfile(JSON.parse(raw) as unknown);
   } catch {
-    return { ...EMPTY_PROFILE, skills: [] };
+    return sanitizeProfile(null);
   }
 }
 
-export function writeMockServerProfile(profile: Profile): Profile {
+function writeMockServerProfile(profile: Profile): Profile {
   try {
     window.localStorage.setItem(MOCK_SERVER_PROFILE_KEY, JSON.stringify(profile));
   } catch {
@@ -85,10 +81,11 @@ export function writeMockServerProfile(profile: Profile): Profile {
 
 export function patchMockServerProfile(patch: PartialUpdate): Profile {
   const current = readMockServerProfile();
+  const sanitizedPatch = sanitizePartialUpdate(patch);
   const next: Profile = {
     ...current,
-    ...patch,
-    skills: patch.skills !== undefined ? [...patch.skills] : current.skills,
+    ...sanitizedPatch,
+    skills: sanitizedPatch.skills ?? current.skills,
   };
   return writeMockServerProfile(next);
 }

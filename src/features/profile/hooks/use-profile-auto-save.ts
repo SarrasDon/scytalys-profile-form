@@ -1,17 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { EMPTY_PROFILE, type Profile } from '../../../types/profile';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { EMPTY_PROFILE, type PartialUpdate, type Profile } from '../../../types/profile';
 import { fetchProfile, patchProfile, profileKeys } from '../api/profile-api';
-import {
-  createLocalStorageDraftStorage,
-  createProfileSync,
-  selectProfileView,
-} from '../model/profile-sync';
+import { createLocalStorageDraftStorage, createProfileSync } from '../model/profile-sync';
 
 export const RETRY_COUNT = 3;
 
+interface SaveMutationVariables {
+  readonly patch: PartialUpdate;
+  readonly mountGeneration: number;
+}
+
+class StaleSaveError extends Error {}
+
 export function useProfileAutoSave() {
   const queryClient = useQueryClient();
+  const mountGenerationRef = useRef(0);
   const onRetryRef = useRef<((retryAttempt: number) => void) | null>(null);
 
   const profileQuery = useQuery({
@@ -20,16 +24,31 @@ export function useProfileAutoSave() {
   });
 
   const { mutateAsync } = useMutation({
-    mutationFn: patchProfile,
-    retry: (failureCount) => {
-      if (failureCount >= RETRY_COUNT) {
+    mutationFn: async ({ patch, mountGeneration }: SaveMutationVariables) => {
+      if (mountGeneration !== mountGenerationRef.current) {
+        throw new StaleSaveError();
+      }
+      try {
+        return await patchProfile(patch);
+      } catch (error) {
+        if (mountGeneration !== mountGenerationRef.current) {
+          throw new StaleSaveError();
+        }
+        throw error;
+      }
+    },
+    retry: (failureCount, error) => {
+      if (error instanceof StaleSaveError || failureCount >= RETRY_COUNT) {
         return false;
       }
       onRetryRef.current?.(failureCount + 1);
       return true;
     },
     retryDelay: (attemptIndex) => 1000 * 2 ** attemptIndex,
-    onSuccess: (updatedProfile) => {
+    onSuccess: (updatedProfile, { mountGeneration }) => {
+      if (mountGeneration !== mountGenerationRef.current) {
+        return;
+      }
       queryClient.setQueryData(profileKeys.detail(), updatedProfile);
     },
   });
@@ -40,9 +59,10 @@ export function useProfileAutoSave() {
       getServerProfile: () =>
         queryClient.getQueryData<Profile>(profileKeys.detail()) ?? EMPTY_PROFILE,
       savePatch: async (patch, { onRetry }) => {
+        const mountGeneration = mountGenerationRef.current;
         onRetryRef.current = onRetry;
         try {
-          return await mutateAsync(patch);
+          return await mutateAsync({ patch, mountGeneration });
         } finally {
           if (onRetryRef.current === onRetry) {
             onRetryRef.current = null;
@@ -54,30 +74,27 @@ export function useProfileAutoSave() {
 
   const snapshot = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
 
+  // Advance mount generation before restoreDraft runs so disposed StrictMode passes cannot clobber retries or cache.
+  useEffect(() => {
+    const generation = mountGenerationRef.current + 1;
+    mountGenerationRef.current = generation;
+    return () => {
+      mountGenerationRef.current = generation + 1;
+      onRetryRef.current = null;
+      sync.dispose();
+    };
+  }, [sync]);
+
   useEffect(() => {
     if (profileQuery.isSuccess) {
       sync.restoreDraft();
     }
   }, [profileQuery.isSuccess, sync]);
 
-  useEffect(
-    () => () => {
-      onRetryRef.current = null;
-      sync.dispose();
-    },
-    [sync],
-  );
-
-  const serverProfile = profileQuery.data ?? EMPTY_PROFILE;
-  const { profile, fieldErrors, fieldSaveStatus } = useMemo(
-    () => selectProfileView(snapshot, serverProfile),
-    [snapshot, serverProfile],
-  );
-
   return {
-    profile,
-    fieldErrors,
-    fieldSaveStatus,
+    profile: snapshot.profile,
+    fieldErrors: snapshot.fieldErrors,
+    fieldSaveStatus: snapshot.fieldSaveStatus,
     saveState: snapshot.saveState,
     isLoading: profileQuery.isLoading,
     isLoadError: profileQuery.isError,

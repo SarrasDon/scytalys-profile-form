@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '../../../components/ui/tooltip';
@@ -132,5 +132,65 @@ describe('SkillListEditor', () => {
       </TooltipProvider>,
     );
     expect(screen.getByText('Not saved')).toBeInTheDocument();
+  });
+
+  test('reorders skills via drag-and-drop, sets transfer data, and prevents default drop navigation', () => {
+    const { onChange } = renderSkillListEditor({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+
+    const reactItem = screen.getByText('React').closest('li');
+    const tsItem = screen.getByText('TypeScript').closest('li');
+    expect(reactItem).not.toBeNull();
+    expect(tsItem).not.toBeNull();
+
+    const dataTransfer = { setData: vi.fn() };
+
+    fireEvent.dragStart(reactItem as HTMLLIElement, { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '0');
+
+    fireEvent.dragOver(tsItem as HTMLLIElement);
+    const dropNotCancelled = fireEvent.drop(tsItem as HTMLLIElement);
+    expect(dropNotCancelled).toBe(false);
+
+    expect(onChange).toHaveBeenCalledWith([
+      { id: 's2', label: 'TypeScript' },
+      { id: 's1', label: 'React' },
+    ]);
+  });
+
+  test('shows accessible tooltips on skill icon-buttons without native title attributes', async () => {
+    renderSkillListEditor({
+      skills: [
+        { id: 's1', label: 'React' },
+        { id: 's2', label: 'TypeScript' },
+      ],
+    });
+
+    const moveUpButton = screen.getByRole('button', { name: /move typescript up/i });
+    const moveDownButton = screen.getByRole('button', { name: /move react down/i });
+    const removeButton = screen.getByRole('button', { name: /remove react/i });
+
+    expect(moveUpButton).not.toHaveAttribute('title');
+    expect(moveDownButton).not.toHaveAttribute('title');
+    expect(removeButton).not.toHaveAttribute('title');
+
+    fireEvent.focus(moveUpButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Move up');
+
+    fireEvent.blur(moveUpButton);
+    fireEvent.focus(removeButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove');
+  });
+
+  test('shows tooltip on the Add skill button', async () => {
+    renderSkillListEditor({ skills: [] });
+    const addSkillButton = screen.getByRole('button', { name: /^add skill$/i });
+
+    fireEvent.focus(addSkillButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add this skill to your list');
   });
 });

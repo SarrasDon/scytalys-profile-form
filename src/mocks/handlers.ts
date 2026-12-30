@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw';
-import type { PartialUpdate } from '../types/profile';
+import { sanitizePartialUpdate } from '../types/profile';
 import {
   getNetworkSimulatorConfig,
   patchMockServerProfile,
@@ -26,15 +26,12 @@ function shouldFailRequest(): boolean {
 }
 
 export const handlers = [
-  http.get('/api/profile', async ({ request }) => {
+  http.get('/api/profile', async () => {
     const latencyMs = computeLatencyMs();
     if (latencyMs > 0) {
       await delay(latencyMs);
     }
 
-    if (request.signal.aborted) {
-      return new HttpResponse(null, { status: 499 });
-    }
     return HttpResponse.json(readMockServerProfile());
   }),
 
@@ -44,10 +41,6 @@ export const handlers = [
       await delay(latencyMs);
     }
 
-    if (request.signal.aborted) {
-      return new HttpResponse(null, { status: 499 });
-    }
-
     if (shouldFailRequest()) {
       return HttpResponse.json(
         { message: 'Simulated server error while saving profile.' },
@@ -55,8 +48,14 @@ export const handlers = [
       );
     }
 
-    const patch = (await request.json()) as PartialUpdate;
-    const updated = patchMockServerProfile(patch);
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return HttpResponse.json({ message: 'Invalid JSON payload.' }, { status: 400 });
+    }
+
+    const updated = patchMockServerProfile(sanitizePartialUpdate(rawBody));
     return HttpResponse.json(updated);
   }),
 ];

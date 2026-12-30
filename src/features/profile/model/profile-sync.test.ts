@@ -4,7 +4,6 @@ import {
   DRAFT_STORAGE_KEY,
   createLocalStorageDraftStorage,
   createProfileSync,
-  selectProfileView,
   type DraftStorage,
 } from './profile-sync';
 
@@ -110,6 +109,40 @@ describe('createLocalStorageDraftStorage', () => {
 });
 
 describe('createProfileSync', () => {
+  test('returns a referentially stable snapshot until internal state or serverProfile changes and exposes only UI fields', () => {
+    let serverProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Ada' };
+    const sync = createProfileSync({
+      storage: createMemoryDraftStorage(),
+      getServerProfile: () => serverProfile,
+      getReferenceDate: () => FIXED_DATE,
+      savePatch: async () => serverProfile,
+    });
+
+    const first = sync.getSnapshot();
+    expect(Object.keys(first).sort()).toEqual([
+      'fieldErrors',
+      'fieldSaveStatus',
+      'isRestoringDraft',
+      'profile',
+      'saveState',
+    ]);
+    expect(sync.getSnapshot()).toBe(first);
+
+    serverProfile = { ...serverProfile, bio: 'Mathematician' };
+    const afterServerChange = sync.getSnapshot();
+    expect(afterServerChange).not.toBe(first);
+    expect(afterServerChange.profile.bio).toBe('Mathematician');
+    expect(sync.getSnapshot()).toBe(afterServerChange);
+
+    sync.editField('fullName', 'Ada Lovelace');
+    const afterEdit = sync.getSnapshot();
+    expect(afterEdit).not.toBe(afterServerChange);
+    expect(afterEdit.profile.fullName).toBe('Ada Lovelace');
+    expect(sync.getSnapshot()).toBe(afterEdit);
+
+    sync.dispose();
+  });
+
   test('debounces text edits for 500ms, discrete edits for 150ms, cancels the other timer, and saves only valid changed fields', async () => {
     vi.useFakeTimers();
     let serverProfile: Profile = { ...EMPTY_PROFILE };
@@ -132,10 +165,10 @@ describe('createProfileSync', () => {
     sync.editField('fullName', 'Ada Lovelace');
     sync.editField('email', 'not-an-email');
 
-    const pendingView = selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE);
-    expect(pendingView.profile.fullName).toBe('Ada Lovelace');
-    expect(pendingView.profile.email).toBe('not-an-email');
-    expect(pendingView.fieldSaveStatus).toEqual({ fullName: 'unsaved' });
+    const pendingSnapshot = sync.getSnapshot();
+    expect(pendingSnapshot.profile.fullName).toBe('Ada Lovelace');
+    expect(pendingSnapshot.profile.email).toBe('not-an-email');
+    expect(pendingSnapshot.fieldSaveStatus).toEqual({ fullName: 'unsaved' });
     expect(storage.readCurrent()).toEqual({
       fullName: 'Ada Lovelace',
       email: 'not-an-email',
@@ -197,29 +230,23 @@ describe('createProfileSync', () => {
     });
 
     sync.editField('email', 'bad-email');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldErrors).toEqual({});
 
     sync.blurField('email');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors).toEqual({
+    expect(sync.getSnapshot().fieldErrors).toEqual({
       email: 'Enter a valid email address.',
     });
 
     sync.editField('email', 'ada@example.com');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldErrors).toEqual({});
 
     sync.editField('dateOfBirth', '2020-01-01');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors).toEqual({
+    expect(sync.getSnapshot().fieldErrors).toEqual({
       dateOfBirth: 'You must be at least 18 years old.',
     });
 
     sync.editField('dateOfBirth', '2000-01-01');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldErrors).toEqual({});
 
     sync.dispose();
   });
@@ -238,22 +265,17 @@ describe('createProfileSync', () => {
       savePatch: async () => serverProfile,
     });
 
-    const initialView = selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE);
-    expect(initialView.fieldErrors).toEqual({
+    expect(sync.getSnapshot().fieldErrors).toEqual({
       email: 'Enter a valid email address.',
       dateOfBirth: 'You must be at least 18 years old.',
     });
 
     // Valid restored Draft field was not marked touched, so clearing it before blur stays silent.
     sync.editField('fullName', '');
-    expect(
-      selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors.fullName,
-    ).toBeUndefined();
+    expect(sync.getSnapshot().fieldErrors.fullName).toBeUndefined();
 
     sync.blurField('fullName');
-    expect(
-      selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldErrors.fullName,
-    ).toBe('Full name is required.');
+    expect(sync.getSnapshot().fieldErrors.fullName).toBe('Full name is required.');
 
     sync.dispose();
   });
@@ -293,7 +315,7 @@ describe('createProfileSync', () => {
 
     // Single-flight queue holds the second request until the first finishes.
     expect(patches).toHaveLength(1);
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).profile).toMatchObject({
+    expect(sync.getSnapshot().profile).toMatchObject({
       fullName: 'Ada Lovelace',
       bio: 'Hello',
     });
@@ -318,9 +340,245 @@ describe('createProfileSync', () => {
 
     expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
     expect(storage.readCurrent()).toBeNull();
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({});
+
+    sync.dispose();
+  });
+
+  test('passes the returned updated Profile directly into chained follow-up flushes even if getServerProfile is stale', async () => {
+    vi.useFakeTimers();
+    const staleServerProfile: Profile = { ...EMPTY_PROFILE, bio: 'Hello' };
+    const storage = createMemoryDraftStorage();
+    const patches: PartialUpdate[] = [];
+    const firstRequest = createDeferred();
+    const secondRequest = createDeferred();
+    let latestServerProfile: Profile = staleServerProfile;
+
+    const sync = createProfileSync({
+      storage,
+      getServerProfile: () => staleServerProfile,
+      getReferenceDate: () => FIXED_DATE,
+      savePatch: async (patch) => {
+        patches.push(patch);
+        if (patches.length === 1) {
+          await firstRequest.promise;
+        } else {
+          await secondRequest.promise;
+        }
+        latestServerProfile = { ...latestServerProfile, ...patch };
+        return latestServerProfile;
+      },
+    });
+
+    sync.editField('bio', 'Hello world');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toEqual([{ bio: 'Hello world' }]);
+
+    // Revert bio to 'Hello' while Request 1 is still saving 'Hello world'.
+    // If chained flush read staleServerProfile ('Hello'), it would wrongly skip sending { bio: 'Hello' }.
+    sync.editField('bio', 'Hello');
+    await vi.advanceTimersByTimeAsync(500);
+
+    firstRequest.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(patches).toEqual([{ bio: 'Hello world' }, { bio: 'Hello' }]);
+
+    secondRequest.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
+    sync.dispose();
+  });
+
+  test('keeps Request 1 saved and marks only Request 2 fields as error when a chained follow-up save fails', async () => {
+    vi.useFakeTimers();
+    let serverProfile: Profile = { ...EMPTY_PROFILE };
+    const storage = createMemoryDraftStorage();
+    const patches: PartialUpdate[] = [];
+    const firstRequest = createDeferred();
+    const secondRequest = createDeferred();
+    let failNext = false;
+
+    const sync = createProfileSync({
+      storage,
+      getServerProfile: () => serverProfile,
+      getReferenceDate: () => FIXED_DATE,
+      savePatch: async (patch) => {
+        patches.push(patch);
+        if (patches.length === 1) {
+          await firstRequest.promise;
+          serverProfile = { ...serverProfile, ...patch };
+          return serverProfile;
+        }
+        if (patches.length === 2) {
+          await secondRequest.promise;
+        }
+        if (failNext) {
+          throw new Error('Server error');
+        }
+        serverProfile = { ...serverProfile, ...patch };
+        return serverProfile;
+      },
+    });
+
+    sync.editField('fullName', 'Ada Lovelace');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toEqual([{ fullName: 'Ada Lovelace' }]);
+
+    sync.editField('bio', 'Mathematician');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toHaveLength(1);
+
+    failNext = true;
+    firstRequest.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(patches).toEqual([{ fullName: 'Ada Lovelace' }, { bio: 'Mathematician' }]);
+
+    secondRequest.reject(new Error('Server error'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
+    expect(sync.getSnapshot().profile).toMatchObject({
+      fullName: 'Ada Lovelace',
+      bio: 'Mathematician',
+    });
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({ bio: 'error' });
+    expect(storage.readCurrent()).toEqual({ bio: 'Mathematician' });
+
+    failNext = false;
+    sync.retryNow();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(patches).toEqual([
+      { fullName: 'Ada Lovelace' },
+      { bio: 'Mathematician' },
+      { bio: 'Mathematician' },
+    ]);
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({});
+    expect(storage.readCurrent()).toBeNull();
+
+    sync.dispose();
+  });
+
+  test('chains fast edits made mid-retry on eventual success and preserves them across full retry exhaustion', async () => {
+    vi.useFakeTimers();
+    let serverProfile: Profile = { ...EMPTY_PROFILE };
+    const storage = createMemoryDraftStorage();
+    const patches: PartialUpdate[] = [];
+    const retryCallbacks: Array<(attempt: number) => void> = [];
+    const request1 = createDeferred();
+    const request2 = createDeferred();
+    const request3 = createDeferred();
+    let call = 0;
+
+    const sync = createProfileSync({
+      storage,
+      getServerProfile: () => serverProfile,
+      getReferenceDate: () => FIXED_DATE,
+      savePatch: async (patch, { onRetry }) => {
+        call += 1;
+        patches.push(patch);
+        retryCallbacks.push(onRetry);
+        if (call === 1) {
+          await request1.promise;
+          serverProfile = { ...serverProfile, ...patch };
+          return serverProfile;
+        }
+        if (call === 2) {
+          await request2.promise;
+          serverProfile = { ...serverProfile, ...patch };
+          return serverProfile;
+        }
+        await request3.promise;
+        serverProfile = { ...serverProfile, ...patch };
+        return serverProfile;
+      },
+    });
+
+    // Case 1: fast edit during mid-retry chains automatically once the retry succeeds.
+    sync.editField('fullName', 'Ada');
+    await vi.advanceTimersByTimeAsync(500);
+    retryCallbacks[0]?.(1);
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'retrying', retryAttempt: 1 });
+
+    sync.editField('fullName', 'Ada Lovelace');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toEqual([{ fullName: 'Ada' }]);
+
+    request1.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(patches).toEqual([{ fullName: 'Ada' }, { fullName: 'Ada Lovelace' }]);
+
+    // Case 2: fast edit during mid-retry stays in Draft if all retries fail, then ships on retryNow.
+    retryCallbacks[1]?.(1);
+    sync.editField('bio', 'Pioneer');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toHaveLength(2);
+
+    request2.reject(new Error('Server down'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({
+      fullName: 'error',
+      bio: 'unsaved',
+    });
+    expect(storage.readCurrent()).toEqual({
+      fullName: 'Ada Lovelace',
+      bio: 'Pioneer',
+    });
+
+    sync.retryNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(patches).toEqual([
+      { fullName: 'Ada' },
+      { fullName: 'Ada Lovelace' },
+      { fullName: 'Ada Lovelace', bio: 'Pioneer' },
+    ]);
+
+    request3.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
+    expect(storage.readCurrent()).toBeNull();
+
+    sync.dispose();
+  });
+
+  test('ignores repeated retryNow calls while a save or retry is already in flight', async () => {
+    vi.useFakeTimers();
+    let serverProfile: Profile = { ...EMPTY_PROFILE };
+    const patches: PartialUpdate[] = [];
+    const inFlightRequest = createDeferred();
+    const retryCallbacks: Array<(attempt: number) => void> = [];
+
+    const sync = createProfileSync({
+      storage: createMemoryDraftStorage(),
+      getServerProfile: () => serverProfile,
+      getReferenceDate: () => FIXED_DATE,
+      savePatch: async (patch, { onRetry }) => {
+        patches.push(patch);
+        retryCallbacks.push(onRetry);
+        await inFlightRequest.promise;
+        serverProfile = { ...serverProfile, ...patch };
+        return serverProfile;
+      },
+    });
+
+    sync.editField('fullName', 'Ada Lovelace');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(patches).toHaveLength(1);
+
+    sync.retryNow();
+    retryCallbacks[0]?.(1);
+    sync.retryNow();
+    sync.retryNow();
+    expect(patches).toHaveLength(1);
+
+    inFlightRequest.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
 
     sync.dispose();
   });
@@ -396,54 +654,42 @@ describe('createProfileSync', () => {
     expect(seenStates).toContainEqual({ status: 'retrying', retryAttempt: 1 });
     expect(seenStates).toContainEqual({ status: 'retrying', retryAttempt: 2 });
     expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      { fullName: 'error' },
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({ fullName: 'error' });
 
     // Editing a new valid field shows Unsaved while the failed field stays Not saved.
     sync.editField('bio', 'Mathematician');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {
-        fullName: 'error',
-        bio: 'unsaved',
-      },
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({
+      fullName: 'error',
+      bio: 'unsaved',
+    });
 
     // Re-editing the failed field switches it back to Unsaved until its new save attempt fails.
     sync.editField('fullName', 'Ada Byron');
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {
-        fullName: 'unsaved',
-        bio: 'unsaved',
-      },
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({
+      fullName: 'unsaved',
+      bio: 'unsaved',
+    });
 
     // retryNow cancels the pending debounce timer and flushes immediately.
     sync.retryNow();
     await vi.advanceTimersByTimeAsync(0);
     expect(patches).toHaveLength(2);
     expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {
-        fullName: 'error',
-        bio: 'error',
-      },
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({
+      fullName: 'error',
+      bio: 'error',
+    });
 
     // Reverting one failed field leaves error active until the last failed field is reverted.
     sync.editField('bio', '');
     expect(sync.getSnapshot().saveState).toEqual({ status: 'error' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      { fullName: 'error' },
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({ fullName: 'error' });
 
     // Reverting the last failed field clears global error even though email still holds an invalid Draft.
     sync.editField('fullName', 'Ada');
     await vi.advanceTimersByTimeAsync(500);
     expect(sync.getSnapshot().saveState).toEqual({ status: 'idle' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({});
     expect(storage.readCurrent()).toEqual({ email: 'not-an-email' });
 
     // retryNow recovers once the server succeeds again.
@@ -455,9 +701,7 @@ describe('createProfileSync', () => {
     sync.retryNow();
     await vi.advanceTimersByTimeAsync(0);
     expect(sync.getSnapshot().saveState).toEqual({ status: 'saved' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({});
 
     sync.dispose();
   });
@@ -491,9 +735,7 @@ describe('createProfileSync', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(sync.getSnapshot().saveState).toEqual({ status: 'idle' });
-    expect(selectProfileView(sync.getSnapshot(), serverProfile, FIXED_DATE).fieldSaveStatus).toEqual(
-      {},
-    );
+    expect(sync.getSnapshot().fieldSaveStatus).toEqual({});
     expect(storage.readCurrent()).toEqual({ email: 'not-an-email' });
 
     sync.dispose();
@@ -628,7 +870,7 @@ describe('createProfileSync', () => {
     expect(listener).not.toHaveBeenCalled();
     expect(saveSpy).not.toHaveBeenCalled();
     expect(clearSpy).not.toHaveBeenCalled();
-    expect(sync.getSnapshot()).toBe(snapshotBeforeDispose);
+    expect(sync.getSnapshot()).toEqual(snapshotBeforeDispose);
 
     // Late rejection after dispose must also be ignored without transitioning to error.
     sync.retryNow();

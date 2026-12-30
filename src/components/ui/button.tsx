@@ -14,13 +14,13 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#4945FF] text-white shadow-xs hover:bg-[#3A36E0] focus:ring-[#4945FF]/30',
+    'bg-accent text-white shadow-xs hover:bg-accent-hover focus:ring-accent/30',
   secondary:
-    'border border-[#DCDCE4] bg-white text-[#32324D] hover:bg-[#F6F6F9] focus:ring-[#4945FF]/20',
+    'border border-border bg-white text-ink hover:bg-surface focus:ring-accent/20',
   danger:
     'bg-red-600 text-white shadow-xs hover:bg-red-700 focus:ring-red-600/30',
   ghost:
-    'text-[#32324D] hover:text-[#4945FF] focus:ring-[#4945FF]/20',
+    'text-ink hover:text-accent focus:ring-accent/20',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

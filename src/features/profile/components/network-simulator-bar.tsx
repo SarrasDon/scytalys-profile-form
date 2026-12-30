@@ -34,7 +34,7 @@ export function NetworkSimulatorBar() {
   return (
     <aside
       aria-label="Network Simulator"
-      className="fixed inset-x-0 bottom-0 border-t border-[#EAEAEF] bg-white shadow-sm"
+      className="fixed inset-x-0 bottom-0 border-t border-border-subtle bg-white shadow-sm"
     >
       <div className="mx-auto max-w-3xl px-4 py-2.5">
         <div className="flex items-center justify-between">
@@ -51,15 +51,15 @@ export function NetworkSimulatorBar() {
             )}
             Network Simulator
           </Button>
-          <span className="text-xs text-[#666687]">
+          <span className="text-xs text-ink-muted">
             {config.minLatencyMs}-{config.maxLatencyMs}ms,{' '}
             {config.forceFailure ? 'forcing errors' : `${Math.round(config.errorRate * 100)}% error rate`}
           </span>
         </div>
 
         {isOpen ? (
-          <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#EAEAEF] pb-1 pt-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 text-xs text-[#32324D]">
+          <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border-subtle pb-1 pt-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1 text-xs text-ink">
               <label htmlFor="sim-min-latency" className="font-medium">
                 Min latency: {config.minLatencyMs}ms
               </label>
@@ -80,7 +80,7 @@ export function NetworkSimulatorBar() {
               />
             </div>
 
-            <div className="flex flex-col gap-1 text-xs text-[#32324D]">
+            <div className="flex flex-col gap-1 text-xs text-ink">
               <label htmlFor="sim-max-latency" className="font-medium">
                 Max latency: {config.maxLatencyMs}ms
               </label>
@@ -101,7 +101,7 @@ export function NetworkSimulatorBar() {
               />
             </div>
 
-            <div className="flex flex-col gap-1 text-xs text-[#32324D]">
+            <div className="flex flex-col gap-1 text-xs text-ink">
               <label htmlFor="sim-error-rate" className="font-medium">
                 Error rate: {Math.round(config.errorRate * 100)}%
               </label>
@@ -117,7 +117,7 @@ export function NetworkSimulatorBar() {
             </div>
 
             <div className="flex items-center justify-between gap-2 sm:self-end">
-              <div className="flex items-center gap-2 text-xs text-[#32324D]">
+              <div className="flex items-center gap-2 text-xs text-ink">
                 <input
                   id="sim-force-failure"
                   type="checkbox"

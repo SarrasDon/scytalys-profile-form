@@ -30,8 +30,8 @@ const COUNTRY_OPTIONS = COUNTRIES.map((country) => ({
 function getFieldInputClassName(hasError: boolean): string {
   const borderClass = hasError
     ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
-    : 'border-[#DCDCE4] focus:border-[#4945FF] focus:ring-[#4945FF]/20';
-  return `mt-1.5 block w-full rounded-md border bg-white px-3 py-2 text-sm text-[#32324D] placeholder:text-[#8E8EA9] transition-shadow focus:outline-none focus:ring-2 ${borderClass}`;
+    : 'border-border focus:border-accent focus:ring-accent/20';
+  return `mt-1.5 block w-full rounded-md border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${borderClass}`;
 }
 
 export function ProfileEditor() {
@@ -50,7 +50,7 @@ export function ProfileEditor() {
   if (isLoading) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-12">
-        <p role="status" className="text-sm text-[#666687]">
+        <p role="status" className="text-sm text-ink-muted">
           Loading profile...
         </p>
       </main>
@@ -70,7 +70,7 @@ export function ProfileEditor() {
   if (isRestoringDraft) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <p role="status" className="text-base font-medium text-[#32324D]">
+        <p role="status" className="text-base font-medium text-ink">
           Restoring your unsaved changes...
         </p>
       </main>
@@ -98,8 +98,8 @@ export function ProfileEditor() {
       <main className="mx-auto max-w-3xl px-4 py-8">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#32324D]">Profile</h1>
-            <p className="mt-0.5 text-sm text-[#666687]">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
+            <p className="mt-0.5 text-sm text-ink-muted">
               Changes save automatically as you edit.
             </p>
           </div>
@@ -128,11 +128,11 @@ export function ProfileEditor() {
           </div>
         </header>
 
-        <section className="rounded-lg border border-[#EAEAEF] bg-white p-6 shadow-xs">
+        <section className="rounded-lg border border-border-subtle bg-white p-6 shadow-xs">
           <form onSubmit={(event) => event.preventDefault()} noValidate className="space-y-6">
             <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="fullName" className="block text-xs font-semibold text-[#32324D]">
+                <label htmlFor="fullName" className="block text-xs font-semibold text-ink">
                   Full name{' '}
                   <span aria-hidden="true" className="text-red-600">
                     *
@@ -156,14 +156,14 @@ export function ProfileEditor() {
                     {fieldErrors.fullName}
                   </p>
                 ) : (
-                  <p id="fullName-hint" className="mt-1.5 text-xs text-[#666687]">
+                  <p id="fullName-hint" className="mt-1.5 text-xs text-ink-muted">
                     At least 2 characters.
                   </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="email" className="block text-xs font-semibold text-[#32324D]">
+                <label htmlFor="email" className="block text-xs font-semibold text-ink">
                   Email{' '}
                   <span aria-hidden="true" className="text-red-600">
                     *
@@ -187,14 +187,14 @@ export function ProfileEditor() {
                     {fieldErrors.email}
                   </p>
                 ) : (
-                  <p id="email-hint" className="mt-1.5 text-xs text-[#666687]">
+                  <p id="email-hint" className="mt-1.5 text-xs text-ink-muted">
                     Used for account notifications.
                   </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="phone" className="block text-xs font-semibold text-[#32324D]">
+                <label htmlFor="phone" className="block text-xs font-semibold text-ink">
                   Phone
                 </label>
                 <input
@@ -214,14 +214,14 @@ export function ProfileEditor() {
                     {fieldErrors.phone}
                   </p>
                 ) : (
-                  <p id="phone-hint" className="mt-1.5 text-xs text-[#666687]">
+                  <p id="phone-hint" className="mt-1.5 text-xs text-ink-muted">
                     Optional. Include country code if outside your region.
                   </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="country" className="block text-xs font-semibold text-[#32324D]">
+                <label htmlFor="country" className="block text-xs font-semibold text-ink">
                   Country{' '}
                   <span aria-hidden="true" className="text-red-600">
                     *
@@ -249,7 +249,7 @@ export function ProfileEditor() {
               <div>
                 <label
                   htmlFor="dateOfBirth"
-                  className="block text-xs font-semibold text-[#32324D]"
+                  className="block text-xs font-semibold text-ink"
                 >
                   Date of birth{' '}
                   <span aria-hidden="true" className="text-red-600">
@@ -275,7 +275,7 @@ export function ProfileEditor() {
                     {fieldErrors.dateOfBirth}
                   </p>
                 ) : (
-                  <p id="dateOfBirth-hint" className="mt-1.5 text-xs text-[#666687]">
+                  <p id="dateOfBirth-hint" className="mt-1.5 text-xs text-ink-muted">
                     Must be 18 or older.
                   </p>
                 )}
@@ -284,7 +284,7 @@ export function ProfileEditor() {
               <div>
                 <label
                   htmlFor="newsletterOptIn"
-                  className="block text-xs font-semibold text-[#32324D]"
+                  className="block text-xs font-semibold text-ink"
                 >
                   Newsletter opt-in
                 </label>
@@ -300,13 +300,13 @@ export function ProfileEditor() {
                   />
                   <div
                     aria-hidden="true"
-                    className="grid h-[38px] w-full grid-cols-2 rounded-md border border-[#DCDCE4] bg-[#F6F6F9] p-0.5 text-xs font-semibold transition-shadow peer-focus-visible:border-[#4945FF] peer-focus-visible:ring-2 peer-focus-visible:ring-[#4945FF]/20"
+                    className="grid h-[38px] w-full grid-cols-2 rounded-md border border-border bg-surface p-0.5 text-xs font-semibold transition-shadow peer-focus-visible:border-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/20"
                   >
                     <span
                       className={`flex items-center justify-center rounded-sm transition-colors ${
                         !profile.newsletterOptIn
                           ? 'bg-white text-red-600 shadow-2xs'
-                          : 'text-[#666687]'
+                          : 'text-ink-muted'
                       }`}
                     >
                       Off
@@ -314,15 +314,15 @@ export function ProfileEditor() {
                     <span
                       className={`flex items-center justify-center rounded-sm transition-colors ${
                         profile.newsletterOptIn
-                          ? 'bg-white text-[#4945FF] shadow-2xs'
-                          : 'text-[#666687]'
+                          ? 'bg-white text-accent shadow-2xs'
+                          : 'text-ink-muted'
                       }`}
                     >
                       On
                     </span>
                   </div>
                 </div>
-                <p id="newsletterOptIn-hint" className="mt-1.5 text-xs text-[#666687]">
+                <p id="newsletterOptIn-hint" className="mt-1.5 text-xs text-ink-muted">
                   Receive occasional product updates by email.
                 </p>
               </div>
@@ -330,12 +330,12 @@ export function ProfileEditor() {
 
             <div>
               <div className="flex items-center justify-between">
-                <label htmlFor="bio" className="block text-xs font-semibold text-[#32324D]">
+                <label htmlFor="bio" className="block text-xs font-semibold text-ink">
                   Bio
                 </label>
                 <span
                   className={`text-xs font-medium ${
-                    profile.bio.length > MAX_BIO_LENGTH ? 'text-red-600' : 'text-[#666687]'
+                    profile.bio.length > MAX_BIO_LENGTH ? 'text-red-600' : 'text-ink-muted'
                   }`}
                 >
                   {profile.bio.length}/{MAX_BIO_LENGTH}

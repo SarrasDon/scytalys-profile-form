@@ -1,9 +1,21 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #32324d;
+  --color-ink-muted: #666687;
+  --color-ink-subtle: #8e8ea9;
+  --color-surface: #f6f6f9;
+  --color-border: #dcdce4;
+  --color-border-subtle: #eaeaef;
+  --color-accent: #4945ff;
+  --color-accent-hover: #3a36e0;
+  --color-accent-soft: #f0f0ff;
+}
+
 @layer base {
   body {
-    background-color: #f6f6f9;
-    color: #32324d;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
     font-family:
       ui-sans-serif,
       system-ui,

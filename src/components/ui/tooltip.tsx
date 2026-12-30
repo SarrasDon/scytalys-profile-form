@@ -35,10 +35,10 @@ export function Tooltip({ content, side = 'top', children }: TooltipProps) {
         <RadixTooltip.Content
           side={side}
           sideOffset={6}
-          className="z-50 rounded-md bg-[#32324D] px-2.5 py-1.5 text-xs font-medium text-white shadow-md select-none"
+          className="z-50 rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-md select-none"
         >
           {content}
-          <RadixTooltip.Arrow className="fill-[#32324D]" />
+          <RadixTooltip.Arrow className="fill-ink" />
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     </RadixTooltip.Root>

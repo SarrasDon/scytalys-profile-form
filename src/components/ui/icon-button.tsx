@@ -14,9 +14,9 @@ export interface IconButtonProps
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   default:
-    'text-[#666687] hover:border-[#DCDCE4] hover:bg-white hover:text-[#32324D] focus:ring-[#4945FF]/20',
+    'text-ink-muted hover:border-border hover:bg-white hover:text-ink focus:ring-accent/20',
   danger:
-    'text-[#666687] hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:ring-red-600/20',
+    'text-ink-muted hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:ring-red-600/20',
 };
 
 export function IconButton({

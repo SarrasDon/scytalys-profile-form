@@ -83,13 +83,13 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
   };
 
   return (
-    <section aria-labelledby="skills-heading" className="space-y-3 border-t border-[#EAEAEF] pt-6">
+    <section aria-labelledby="skills-heading" className="space-y-3 border-t border-border-subtle pt-6">
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <h2 id="skills-heading" className="text-xs font-semibold text-[#32324D]">
+          <h2 id="skills-heading" className="text-xs font-semibold text-ink">
             Skill List ({skills.length})
           </h2>
-          <p className="mt-0.5 text-xs text-[#666687]">
+          <p className="mt-0.5 text-xs text-ink-muted">
             Order matters. Drag rows by the handle or use the arrow buttons to rank them.
           </p>
         </div>
@@ -114,10 +114,10 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
             onKeyDown={handleKeyDown}
             aria-invalid={Boolean(inputError)}
             aria-describedby={inputError ? 'new-skill-error' : undefined}
-            className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-[#32324D] placeholder:text-[#8E8EA9] transition-shadow focus:outline-none focus:ring-2 ${
+            className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${
               inputError
                 ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
-                : 'border-[#DCDCE4] focus:border-[#4945FF] focus:ring-[#4945FF]/20'
+                : 'border-border focus:border-accent focus:ring-accent/20'
             }`}
           />
         </div>
@@ -138,11 +138,11 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
       ) : null}
 
       {skills.length === 0 ? (
-        <div className="rounded-md border border-dashed border-[#DCDCE4] bg-[#F6F6F9]/70 px-4 py-5 text-center text-xs text-[#666687]">
+        <div className="rounded-md border border-dashed border-border bg-surface/70 px-4 py-5 text-center text-xs text-ink-muted">
           No skills added yet.
         </div>
       ) : (
-        <ol className="overflow-hidden rounded-md border border-[#DCDCE4] bg-white">
+        <ol className="overflow-hidden rounded-md border border-border bg-white">
           {skills.map((skill, index) => (
             <li
               key={skill.id}
@@ -151,21 +151,21 @@ export function SkillListEditor({ skills, onChange }: SkillListEditorProps) {
               onDragOver={handleDragOver}
               onDrop={(event) => handleDrop(event, index)}
               onDragEnd={() => setDraggedIndex(null)}
-              className={`flex items-center justify-between gap-2 border-b border-[#EAEAEF] px-3 py-2.5 text-sm transition-[background-color] last:border-b-0 hover:bg-[#F6F6F9]/70 ${
-                draggedIndex === index ? 'bg-[#F0F0FF] opacity-60' : ''
+              className={`flex items-center justify-between gap-2 border-b border-border-subtle px-3 py-2.5 text-sm transition-[background-color] last:border-b-0 hover:bg-surface/70 ${
+                draggedIndex === index ? 'bg-accent-soft opacity-60' : ''
               }`}
             >
               <div className="flex items-center gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="cursor-grab text-[#8E8EA9] active:cursor-grabbing"
+                  className="cursor-grab text-ink-subtle active:cursor-grabbing"
                 >
                   <DragGripIcon className="h-4 w-4" />
                 </span>
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#F6F6F9] text-xs font-semibold text-[#666687]">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-surface text-xs font-semibold text-ink-muted">
                   {index + 1}
                 </span>
-                <span className="font-medium text-[#32324D]">{skill.label}</span>
+                <span className="font-medium text-ink">{skill.label}</span>
               </div>
 
               <div className="flex items-center gap-1">

@@ -8,7 +8,7 @@ import {
   type SaveState,
 } from '../hooks/use-profile-auto-save';
 import { MAX_BIO_LENGTH } from '../model/validation';
-import { FieldSaveBadge } from './field-save-badge';
+import { ProfileField } from './profile-field';
 import { SkillListEditor } from './skill-list-editor';
 
 function formatSaveStatus(saveState: SaveState): string {
@@ -30,13 +30,6 @@ const COUNTRY_OPTIONS = COUNTRIES.map((country) => ({
   value: country.code,
   label: country.name,
 }));
-
-function getFieldInputClassName(hasError: boolean): string {
-  const borderClass = hasError
-    ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
-    : 'border-border focus:border-accent focus:ring-accent/20';
-  return `mt-1.5 block w-full rounded-md border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${borderClass}`;
-}
 
 export function ProfileEditor() {
   const {
@@ -135,232 +128,161 @@ export function ProfileEditor() {
       <section className="rounded-lg border border-border-subtle bg-white p-6 shadow-xs">
         <form onSubmit={(event) => event.preventDefault()} noValidate className="space-y-6">
           <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="fullName" className="block text-xs font-semibold text-ink">
-                  Full name{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.fullName} />
-              </div>
-              <input
-                id="fullName"
-                name="fullName"
-                type="text"
-                placeholder="Ada Lovelace"
-                value={profile.fullName}
-                onChange={(event) => updateField('fullName', event.target.value)}
-                onBlur={() => markFieldTouched('fullName')}
-                aria-required="true"
-                aria-invalid={Boolean(fieldErrors.fullName)}
-                aria-describedby={fieldErrors.fullName ? 'fullName-error' : 'fullName-hint'}
-                className={getFieldInputClassName(Boolean(fieldErrors.fullName))}
-              />
-              {fieldErrors.fullName ? (
-                <p id="fullName-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.fullName}
-                </p>
-              ) : (
-                <p id="fullName-hint" className="mt-1.5 text-xs text-ink-muted">
-                  At least 2 characters.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="email" className="block text-xs font-semibold text-ink">
-                  Email{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.email} />
-              </div>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="ada@example.com"
-                value={profile.email}
-                onChange={(event) => updateField('email', event.target.value)}
-                onBlur={() => markFieldTouched('email')}
-                aria-required="true"
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? 'email-error' : 'email-hint'}
-                className={getFieldInputClassName(Boolean(fieldErrors.email))}
-              />
-              {fieldErrors.email ? (
-                <p id="email-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.email}
-                </p>
-              ) : (
-                <p id="email-hint" className="mt-1.5 text-xs text-ink-muted">
-                  Used for account notifications.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="phone" className="block text-xs font-semibold text-ink">
-                  Phone
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.phone} />
-              </div>
-              <input
-                id="phone"
-                name="phone"
-                type="tel"
-                placeholder="+30 210 123 4567"
-                value={profile.phone}
-                onChange={(event) => updateField('phone', event.target.value)}
-                onBlur={() => markFieldTouched('phone')}
-                aria-invalid={Boolean(fieldErrors.phone)}
-                aria-describedby={fieldErrors.phone ? 'phone-error' : 'phone-hint'}
-                className={getFieldInputClassName(Boolean(fieldErrors.phone))}
-              />
-              {fieldErrors.phone ? (
-                <p id="phone-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.phone}
-                </p>
-              ) : (
-                <p id="phone-hint" className="mt-1.5 text-xs text-ink-muted">
-                  Optional. Include country code if outside your region.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="country" className="block text-xs font-semibold text-ink">
-                  Country{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.country} />
-              </div>
-              <Select
-                id="country"
-                value={profile.country}
-                placeholder="Select a country"
-                emptyMessage="No matching countries."
-                options={COUNTRY_OPTIONS}
-                required
-                hasError={Boolean(fieldErrors.country)}
-                describedBy={fieldErrors.country ? 'country-error' : undefined}
-                onChange={(nextValue) => updateField('country', nextValue)}
-                onBlur={() => markFieldTouched('country')}
-              />
-              {fieldErrors.country ? (
-                <p id="country-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.country}
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="dateOfBirth"
-                  className="block text-xs font-semibold text-ink"
-                >
-                  Date of birth{' '}
-                  <span aria-hidden="true" className="text-red-600">
-                    *
-                  </span>
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.dateOfBirth} />
-              </div>
-              <input
-                id="dateOfBirth"
-                name="dateOfBirth"
-                type="date"
-                value={profile.dateOfBirth}
-                onChange={(event) => {
-                  updateField('dateOfBirth', event.target.value);
-                  markFieldTouched('dateOfBirth');
-                }}
-                onBlur={() => markFieldTouched('dateOfBirth')}
-                aria-required="true"
-                aria-invalid={Boolean(fieldErrors.dateOfBirth)}
-                aria-describedby={
-                  fieldErrors.dateOfBirth ? 'dateOfBirth-error' : 'dateOfBirth-hint'
-                }
-                className={getFieldInputClassName(Boolean(fieldErrors.dateOfBirth))}
-              />
-              {fieldErrors.dateOfBirth ? (
-                <p id="dateOfBirth-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.dateOfBirth}
-                </p>
-              ) : (
-                <p id="dateOfBirth-hint" className="mt-1.5 text-xs text-ink-muted">
-                  Must be 18 or older.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="newsletterOptIn"
-                  className="block text-xs font-semibold text-ink"
-                >
-                  Newsletter opt-in
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.newsletterOptIn} />
-              </div>
-              <div className="relative mt-1.5">
+            <ProfileField
+              id="fullName"
+              label="Full name"
+              required
+              saveStatus={fieldSaveStatus.fullName}
+              error={fieldErrors.fullName}
+              hint="At least 2 characters."
+            >
+              {({ inputProps }) => (
                 <input
-                  id="newsletterOptIn"
-                  name="newsletterOptIn"
-                  type="checkbox"
-                  checked={profile.newsletterOptIn}
-                  onChange={(event) => updateField('newsletterOptIn', event.target.checked)}
-                  aria-describedby="newsletterOptIn-hint"
-                  className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  type="text"
+                  placeholder="Ada Lovelace"
+                  value={profile.fullName}
+                  onChange={(event) => updateField('fullName', event.target.value)}
+                  onBlur={() => markFieldTouched('fullName')}
+                  {...inputProps}
                 />
-                <div
-                  aria-hidden="true"
-                  className="grid h-[38px] w-full grid-cols-2 rounded-md border border-border bg-surface p-0.5 text-xs font-semibold transition-shadow peer-focus-visible:border-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/20"
-                >
-                  <span
-                    className={`flex items-center justify-center rounded-sm transition-colors ${
-                      !profile.newsletterOptIn
-                        ? 'bg-white text-red-600 shadow-2xs'
-                        : 'text-ink-muted'
-                    }`}
+              )}
+            </ProfileField>
+
+            <ProfileField
+              id="email"
+              label="Email"
+              required
+              saveStatus={fieldSaveStatus.email}
+              error={fieldErrors.email}
+              hint="Used for account notifications."
+            >
+              {({ inputProps }) => (
+                <input
+                  type="email"
+                  placeholder="ada@example.com"
+                  value={profile.email}
+                  onChange={(event) => updateField('email', event.target.value)}
+                  onBlur={() => markFieldTouched('email')}
+                  {...inputProps}
+                />
+              )}
+            </ProfileField>
+
+            <ProfileField
+              id="phone"
+              label="Phone"
+              saveStatus={fieldSaveStatus.phone}
+              error={fieldErrors.phone}
+              hint="Optional. Include country code if outside your region."
+            >
+              {({ inputProps }) => (
+                <input
+                  type="tel"
+                  placeholder="+30 210 123 4567"
+                  value={profile.phone}
+                  onChange={(event) => updateField('phone', event.target.value)}
+                  onBlur={() => markFieldTouched('phone')}
+                  {...inputProps}
+                />
+              )}
+            </ProfileField>
+
+            <ProfileField
+              id="country"
+              label="Country"
+              required
+              saveStatus={fieldSaveStatus.country}
+              error={fieldErrors.country}
+            >
+              {({ id, describedBy, hasError, required }) => (
+                <Select
+                  id={id}
+                  value={profile.country}
+                  placeholder="Select a country"
+                  emptyMessage="No matching countries."
+                  options={COUNTRY_OPTIONS}
+                  required={required}
+                  hasError={hasError}
+                  describedBy={describedBy}
+                  onChange={(nextValue) => updateField('country', nextValue)}
+                  onBlur={() => markFieldTouched('country')}
+                />
+              )}
+            </ProfileField>
+
+            <ProfileField
+              id="dateOfBirth"
+              label="Date of birth"
+              required
+              saveStatus={fieldSaveStatus.dateOfBirth}
+              error={fieldErrors.dateOfBirth}
+              hint="Must be 18 or older."
+            >
+              {({ inputProps }) => (
+                <input
+                  type="date"
+                  value={profile.dateOfBirth}
+                  onChange={(event) => {
+                    updateField('dateOfBirth', event.target.value);
+                    markFieldTouched('dateOfBirth');
+                  }}
+                  onBlur={() => markFieldTouched('dateOfBirth')}
+                  {...inputProps}
+                />
+              )}
+            </ProfileField>
+
+            <ProfileField
+              id="newsletterOptIn"
+              label="Newsletter opt-in"
+              saveStatus={fieldSaveStatus.newsletterOptIn}
+              hint="Receive occasional product updates by email."
+            >
+              {({ id, describedBy }) => (
+                <div className="relative">
+                  <input
+                    id={id}
+                    name={id}
+                    type="checkbox"
+                    checked={profile.newsletterOptIn}
+                    onChange={(event) => updateField('newsletterOptIn', event.target.checked)}
+                    aria-describedby={describedBy}
+                    className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="grid h-[38px] w-full grid-cols-2 rounded-md border border-border bg-surface p-0.5 text-xs font-semibold transition-shadow peer-focus-visible:border-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/20"
                   >
-                    Off
-                  </span>
-                  <span
-                    className={`flex items-center justify-center rounded-sm transition-colors ${
-                      profile.newsletterOptIn
-                        ? 'bg-white text-accent shadow-2xs'
-                        : 'text-ink-muted'
-                    }`}
-                  >
-                    On
-                  </span>
+                    <span
+                      className={`flex items-center justify-center rounded-sm transition-colors ${
+                        !profile.newsletterOptIn
+                          ? 'bg-white text-red-600 shadow-2xs'
+                          : 'text-ink-muted'
+                      }`}
+                    >
+                      Off
+                    </span>
+                    <span
+                      className={`flex items-center justify-center rounded-sm transition-colors ${
+                        profile.newsletterOptIn
+                          ? 'bg-white text-accent shadow-2xs'
+                          : 'text-ink-muted'
+                      }`}
+                    >
+                      On
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <p id="newsletterOptIn-hint" className="mt-1.5 text-xs text-ink-muted">
-                Receive occasional product updates by email.
-              </p>
-            </div>
+              )}
+            </ProfileField>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <label htmlFor="bio" className="block text-xs font-semibold text-ink">
-                  Bio
-                </label>
-                <FieldSaveBadge status={fieldSaveStatus.bio} />
-              </div>
+          <ProfileField
+            id="bio"
+            label="Bio"
+            saveStatus={fieldSaveStatus.bio}
+            error={fieldErrors.bio}
+            headerTrailing={
               <span
                 className={`text-xs font-medium ${
                   profile.bio.length > MAX_BIO_LENGTH ? 'text-red-600' : 'text-ink-muted'
@@ -368,25 +290,19 @@ export function ProfileEditor() {
               >
                 {profile.bio.length}/{MAX_BIO_LENGTH}
               </span>
-            </div>
-            <textarea
-              id="bio"
-              name="bio"
-              rows={4}
-              placeholder="Write a short introduction..."
-              value={profile.bio}
-              onChange={(event) => updateField('bio', event.target.value)}
-              onBlur={() => markFieldTouched('bio')}
-              aria-invalid={Boolean(fieldErrors.bio)}
-              aria-describedby={fieldErrors.bio ? 'bio-error' : undefined}
-              className={getFieldInputClassName(Boolean(fieldErrors.bio))}
-            />
-            {fieldErrors.bio ? (
-              <p id="bio-error" role="alert" className="mt-1.5 text-xs text-red-600">
-                {fieldErrors.bio}
-              </p>
-            ) : null}
-          </div>
+            }
+          >
+            {({ inputProps }) => (
+              <textarea
+                rows={4}
+                placeholder="Write a short introduction..."
+                value={profile.bio}
+                onChange={(event) => updateField('bio', event.target.value)}
+                onBlur={() => markFieldTouched('bio')}
+                {...inputProps}
+              />
+            )}
+          </ProfileField>
 
           <SkillListEditor
             skills={profile.skills}

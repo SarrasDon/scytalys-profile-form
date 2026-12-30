@@ -78,7 +78,7 @@ export function Select({
             : 'border-border focus:border-accent focus:ring-accent/20';
 
         return (
-          <div ref={containerRef} onBlur={handleContainerBlur} className="relative mt-1.5">
+          <div ref={containerRef} onBlur={handleContainerBlur} className="relative">
             <div className="relative">
               <ComboboxInput
                 id={id}

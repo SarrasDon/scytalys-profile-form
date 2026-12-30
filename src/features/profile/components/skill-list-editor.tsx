@@ -11,7 +11,8 @@ import {
 import type { Skill } from '../../../types/profile';
 import type { FieldSaveStatus } from '../hooks/use-profile-auto-save';
 import { validateSkillLabel } from '../model/validation';
-import { FieldSaveBadge } from './field-save-badge';
+import { FieldSaveBadge, getFieldSaveBorderClassName } from './field-save-badge';
+import { getFieldInputClassName } from './profile-field';
 
 interface SkillListEditorProps {
   skills: readonly Skill[];
@@ -33,12 +34,7 @@ function reorderSkills(skills: readonly Skill[], fromIndex: number, toIndex: num
 }
 
 export function SkillListEditor({ skills, saveStatus, onChange }: SkillListEditorProps) {
-  const listBorderClass =
-    saveStatus === 'error'
-      ? 'border-red-300'
-      : saveStatus === 'unsaved'
-        ? 'border-amber-300'
-        : 'border-border';
+  const listBorderClass = getFieldSaveBorderClassName(saveStatus);
   const [inputValue, setInputValue] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -126,11 +122,7 @@ export function SkillListEditor({ skills, saveStatus, onChange }: SkillListEdito
             onKeyDown={handleKeyDown}
             aria-invalid={Boolean(inputError)}
             aria-describedby={inputError ? 'new-skill-error' : undefined}
-            className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${
-              inputError
-                ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
-                : 'border-border focus:border-accent focus:ring-accent/20'
-            }`}
+            className={getFieldInputClassName(Boolean(inputError))}
           />
         </div>
         <Button

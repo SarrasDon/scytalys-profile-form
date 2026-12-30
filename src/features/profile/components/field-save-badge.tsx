@@ -4,6 +4,16 @@ interface FieldSaveBadgeProps {
   status: FieldSaveStatus | undefined;
 }
 
+export function getFieldSaveBorderClassName(status: FieldSaveStatus | undefined): string {
+  if (status === 'error') {
+    return 'border-red-300';
+  }
+  if (status === 'unsaved') {
+    return 'border-amber-300';
+  }
+  return 'border-border';
+}
+
 export function FieldSaveBadge({ status }: FieldSaveBadgeProps) {
   if (!status) {
     return null;

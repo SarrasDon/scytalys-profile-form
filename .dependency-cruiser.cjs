@@ -64,18 +64,31 @@ module.exports = {
       name: "no-prod-importing-test-only",
       severity: "error",
       comment:
-        "Production code must not import test files or test-only setup modules.",
+        "Production code must not import test files or anything from src/testing/.",
       from: {
         pathNot: [
           "\\.(test|spec)\\.(ts|tsx)$",
-          "^src/testing/(setup-tests|mocks/server)\\.ts$",
+          "^src/testing/",
         ],
       },
       to: {
         path: [
           "\\.(test|spec)\\.(ts|tsx)$",
-          "^src/testing/(setup-tests|mocks/server)\\.ts$",
+          "^src/testing/",
         ],
+      },
+    },
+    {
+      name: "no-features-importing-mocks",
+      severity: "error",
+      comment:
+        "Production code under src/features/ must not import from src/mocks/.",
+      from: {
+        path: "^src/features/",
+        pathNot: "\\.(test|spec)\\.(ts|tsx)$",
+      },
+      to: {
+        path: "^src/mocks/",
       },
     },
   ],

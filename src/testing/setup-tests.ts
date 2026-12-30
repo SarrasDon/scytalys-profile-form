@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
-import { resetNetworkSimulatorConfig, setNetworkSimulatorConfig } from './mocks/db';
+import { resetNetworkSimulatorConfig, setNetworkSimulatorConfig } from '../mocks/db';
 import { server } from './mocks/server';
 
 if (typeof globalThis.ResizeObserver === 'undefined') {

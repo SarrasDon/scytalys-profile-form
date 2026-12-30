@@ -1,34 +1,23 @@
 import { useState } from 'react';
-import { useLocalStorage, useToggle } from 'usehooks-ts';
-import { Button } from '../../../components/ui/button';
-import { ChevronDownIcon, ChevronUpIcon, RefreshIcon } from '../../../components/ui/icons';
+import { useToggle } from 'usehooks-ts';
+import { Button } from '../components/ui/button';
+import { ChevronDownIcon, ChevronUpIcon, RefreshIcon } from '../components/ui/icons';
 import {
   getNetworkSimulatorConfig,
-  resetMockServerProfile,
   setNetworkSimulatorConfig,
   type NetworkSimulatorConfig,
-} from '../../../testing/mocks/db';
-import type { PartialUpdate } from '../../../types/profile';
-import { DRAFT_STORAGE_KEY } from '../model/sync-state';
+} from '../mocks/db';
 
-export function NetworkSimulatorBar() {
+export interface NetworkSimulatorBarProps {
+  onReset: () => void;
+}
+
+export function NetworkSimulatorBar({ onReset }: NetworkSimulatorBarProps) {
   const [isOpen, toggleOpen] = useToggle(false);
   const [config, setConfig] = useState<NetworkSimulatorConfig>(() => getNetworkSimulatorConfig());
-  const [, , removeDraft] = useLocalStorage<PartialUpdate>(
-    DRAFT_STORAGE_KEY,
-    {},
-    { initializeWithValue: false },
-  );
 
   const updateConfig = (patch: Partial<NetworkSimulatorConfig>) => {
-    const next = setNetworkSimulatorConfig(patch);
-    setConfig(next);
-  };
-
-  const handleReset = () => {
-    resetMockServerProfile();
-    removeDraft();
-    window.location.reload();
+    setConfig(setNetworkSimulatorConfig(patch));
   };
 
   return (
@@ -70,13 +59,7 @@ export function NetworkSimulatorBar() {
                 max={1500}
                 step={50}
                 value={config.minLatencyMs}
-                onChange={(event) => {
-                  const minLatencyMs = Number(event.target.value);
-                  updateConfig({
-                    minLatencyMs,
-                    maxLatencyMs: Math.max(minLatencyMs, config.maxLatencyMs),
-                  });
-                }}
+                onChange={(event) => updateConfig({ minLatencyMs: Number(event.target.value) })}
               />
             </div>
 
@@ -91,13 +74,7 @@ export function NetworkSimulatorBar() {
                 max={2000}
                 step={50}
                 value={config.maxLatencyMs}
-                onChange={(event) => {
-                  const maxLatencyMs = Number(event.target.value);
-                  updateConfig({
-                    minLatencyMs: Math.min(config.minLatencyMs, maxLatencyMs),
-                    maxLatencyMs,
-                  });
-                }}
+                onChange={(event) => updateConfig({ maxLatencyMs: Number(event.target.value) })}
               />
             </div>
 
@@ -133,7 +110,7 @@ export function NetworkSimulatorBar() {
                 variant="secondary"
                 size="sm"
                 tooltip="Clear mock server data and local draft, then reload"
-                onClick={handleReset}
+                onClick={onReset}
               >
                 <RefreshIcon className="h-3.5 w-3.5" />
                 Reset server and draft

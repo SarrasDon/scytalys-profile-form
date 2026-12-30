@@ -1,4 +1,4 @@
-import { EMPTY_PROFILE, type PartialUpdate, type Profile } from '../../types/profile';
+import { EMPTY_PROFILE, type PartialUpdate, type Profile } from '../types/profile';
 
 export const MOCK_SERVER_PROFILE_KEY = 'scytalys:mock-server:profile';
 
@@ -25,7 +25,27 @@ export function getNetworkSimulatorConfig(): NetworkSimulatorConfig {
 export function setNetworkSimulatorConfig(
   update: Partial<NetworkSimulatorConfig>,
 ): NetworkSimulatorConfig {
-  networkConfig = { ...networkConfig, ...update };
+  const hasMinUpdate = update.minLatencyMs !== undefined;
+  const hasMaxUpdate = update.maxLatencyMs !== undefined;
+
+  let minLatencyMs = Math.max(0, update.minLatencyMs ?? networkConfig.minLatencyMs);
+  let maxLatencyMs = Math.max(0, update.maxLatencyMs ?? networkConfig.maxLatencyMs);
+
+  if (hasMaxUpdate && !hasMinUpdate) {
+    minLatencyMs = Math.min(minLatencyMs, maxLatencyMs);
+  } else if (minLatencyMs > maxLatencyMs) {
+    maxLatencyMs = minLatencyMs;
+  }
+
+  const errorRate = Math.min(1, Math.max(0, update.errorRate ?? networkConfig.errorRate));
+  const forceFailure = update.forceFailure ?? networkConfig.forceFailure;
+
+  networkConfig = {
+    minLatencyMs,
+    maxLatencyMs,
+    errorRate,
+    forceFailure,
+  };
   return getNetworkSimulatorConfig();
 }
 

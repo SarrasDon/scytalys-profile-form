@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '../../../components/ui/tooltip';
 import { createQueryClient } from '../../../lib/react-query';
-import { patchMockServerProfile } from '../../../testing/mocks/db';
+import { patchMockServerProfile } from '../../../mocks/db';
 import { server } from '../../../testing/mocks/server';
 import type { PartialUpdate } from '../../../types/profile';
 import { DRAFT_STORAGE_KEY } from '../model/sync-state';
@@ -476,28 +476,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     });
   });
 
-  test('starts with a collapsed Network Simulator bar that clears server and draft storage', async () => {
-    patchMockServerProfile({ fullName: 'Ada Lovelace' });
-    renderProfileEditor();
-    await screen.findByLabelText(/full name/i);
-
-    const toggleButton = screen.getByRole('button', { name: /network simulator/i });
-    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /reset server and draft/i })).not.toBeInTheDocument();
-
-    fireEvent.click(toggleButton);
-    expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
-
-    const fullNameInput = screen.getByLabelText(/full name/i);
-    fireEvent.change(fullNameInput, { target: { value: 'Alan Turing' } });
-    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toContain('Alan Turing');
-
-    fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
-
-    expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
-    expect(window.localStorage.getItem('scytalys:mock-server:profile')).toBeNull();
-  });
-
   test('selects a country with keyboard navigation and auto-saves it', async () => {
     const patches: PartialUpdate[] = [];
     server.use(
@@ -757,24 +735,12 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove');
   });
 
-  test('shows tooltips on action buttons including Network Simulator controls', async () => {
+  test('shows tooltip on the Add skill button', async () => {
     renderProfileEditor();
     const addSkillButton = await screen.findByRole('button', { name: /^add skill$/i });
 
     fireEvent.focus(addSkillButton);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Add this skill to your list');
-    fireEvent.blur(addSkillButton);
-
-    const simulatorToggle = screen.getByRole('button', { name: /network simulator/i });
-    fireEvent.focus(simulatorToggle);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show network simulator controls');
-
-    fireEvent.click(simulatorToggle);
-    const resetButton = screen.getByRole('button', { name: /reset server and draft/i });
-    fireEvent.focus(resetButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Clear mock server data and local draft, then reload',
-    );
   });
 
   test('shows Unsaved while a field edit is pending, switches to Not saved on failure, and clears after retry succeeds', async () => {

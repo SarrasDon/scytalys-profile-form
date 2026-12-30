@@ -4,7 +4,7 @@ import { App } from './app/app';
 import './index.css';
 
 async function enableMocking(): Promise<void> {
-  const { worker } = await import('./testing/mocks/browser');
+  const { worker } = await import('./mocks/browser');
   await worker.start({ onUnhandledRequest: 'bypass' });
 }
 

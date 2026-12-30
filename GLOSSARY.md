@@ -27,3 +27,11 @@ _Avoid_: Backup, offline cache
 **Field Revision**:
 A per-field counter that increases with each user edit. It prevents a late server response from marking a newer edit as saved.
 _Avoid_: Version number, timestamp lock
+
+**Simulated Server**:
+An in-browser backend that stores the saved **Profile** and handles read and **Partial Update** requests without a remote server.
+_Avoid_: Mock server, fake backend, stub server
+
+**Network Simulator**:
+A control panel that configures latency, error rate, and forced failures on the **Simulated Server**, and resets both server and **Draft** state.
+_Avoid_: Debug bar, dev toolbar, chaos panel

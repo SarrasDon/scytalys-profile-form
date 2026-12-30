@@ -20,8 +20,8 @@ These rules apply to the `scytalys-profile-form` repository and extend your glob
 
 ## Architecture and module boundaries
 
-- Follow the `bulletproof-react` (`apps/react-vite/src/`) folder layout with `src/app`, `src/components`, `src/features/profile`, `src/lib`, `src/testing`, and `src/types`.
-- Keep `npm run check:deps` passing. The rules in `.dependency-cruiser.cjs` block circular dependencies, cross-feature imports, deep imports into feature internals from outside `src/features/`, shared modules importing from features or app, and production code importing test-only modules.
+- Follow the `bulletproof-react` (`apps/react-vite/src/`) folder layout with `src/app`, `src/components`, `src/features/profile`, `src/lib`, `src/mocks` (runtime Simulated Server), `src/testing` (test-only setup and Node MSW server), and `src/types`.
+- Keep `npm run check:deps` passing. The rules in `.dependency-cruiser.cjs` block circular dependencies, cross-feature imports, deep imports into feature internals from outside `src/features/`, shared modules importing from features or app, production code importing from `src/testing/`, and production code under `src/features/` importing from `src/mocks/`.
 - Put shared types in `src/types/`, or re-export feature types from `src/features/profile/index.ts`.
 
 ## Domain model and architecture decisions

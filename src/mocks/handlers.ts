@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw';
-import type { PartialUpdate } from '../../types/profile';
+import type { PartialUpdate } from '../types/profile';
 import {
   getNetworkSimulatorConfig,
   patchMockServerProfile,

@@ -1,10 +1,21 @@
-import { ProfileEditor } from '../features/profile';
+import { clearProfileDraft, ProfileEditor } from '../features/profile';
+import { resetMockServerProfile } from '../mocks/db';
+import { NetworkSimulatorBar } from './network-simulator-bar';
 import { AppProvider } from './provider';
 
 export function App() {
+  const handleReset = () => {
+    resetMockServerProfile();
+    clearProfileDraft();
+    window.location.reload();
+  };
+
   return (
     <AppProvider>
-      <ProfileEditor />
+      <div className="min-h-screen pb-24">
+        <ProfileEditor />
+        <NetworkSimulatorBar onReset={handleReset} />
+      </div>
     </AppProvider>
   );
 }

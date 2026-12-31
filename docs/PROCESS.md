@@ -28,7 +28,7 @@ We worked through the design in short interview rounds before writing code.
 - Type checking uses strict TypeScript flags. We do not use the `effect` library because it overlaps with TanStack Query.
 - A tracked `pre-push` hook runs `npm run verify` before pushes. That command runs `typecheck`, `lint`, `check:deps`, and `test`. The `check:deps` script uses `dependency-cruiser` to enforce one-way module boundaries and block circular dependencies. It also stops production code from importing `src/testing/`, and stops production code under `src/features/` from importing `src/mocks/`.
 - Browser end-to-end tests live in `e2e/profile-form.spec.ts` and run in Chromium with Playwright (`npm run test:e2e`) against `vite preview` serving the production build. They stay outside `npm run verify` and `.githooks/pre-push` so local pushes stay fast and do not need a browser binary.
-- GitHub Actions runs `npm run verify`, `npm run build`, Chromium installation with Playwright, `npm run test:e2e`, and `docker build` on pushes to `main` and pull requests.
+- GitHub Actions runs a two-stage pipeline on pushes to `main`, pull requests, and manual runs (`workflow_dispatch`). Stage 1 runs `quality` (typecheck, lint, module boundaries), `test` (Vitest), and `build` (Vite bundle uploaded as the `dist` artifact) in parallel. After those pass, Stage 2 runs `e2e` (Playwright Chromium against the `dist` artifact, with browser caching and failure trace uploads) and `docker` (Docker Buildx with GitHub Actions layer caching and an HTTP smoke test of `/` and `/mockServiceWorker.js`) in parallel.
 - A multi-stage Dockerfile builds the Vite bundle in Node 22 and serves static assets, including Mock Service Worker, from unprivileged Nginx on port 8080.
 
 ## Workflow and skills used

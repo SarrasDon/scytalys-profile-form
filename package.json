@@ -17,7 +17,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.x"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",

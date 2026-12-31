@@ -4,4 +4,14 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          ui: ['@headlessui/react', '@radix-ui/react-tooltip'],
+          query: ['@tanstack/react-query'],
+        },
+      },
+    },
+  },
 });

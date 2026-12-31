@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/SarrasDon/scytalys-profile-form/actions/workflows/ci.yml/badge.svg)](https://github.com/SarrasDon/scytalys-profile-form/actions/workflows/ci.yml)
 
+Live demo: https://scytalys-profile-form.vercel.app
+
 A single-page React profile editor that saves valid changes automatically with no Save button, keeps typing unblocked during network requests, and manages an ordered Skill List.
 
 ## How to run

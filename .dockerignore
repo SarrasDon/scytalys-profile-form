@@ -5,6 +5,10 @@ coverage
 .github
 .githooks
 docs
+e2e
+test-results
+playwright-report
+.worktrees
 *.log
 .DS_Store
 .env*

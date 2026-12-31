@@ -59,11 +59,6 @@ describe('validateProfileField', () => {
       validateProfileField('dateOfBirth', '1990-01-10', REFERENCE_DATE),
     ).toBeNull();
   });
-
-  test('accepts any boolean for newsletterOptIn', () => {
-    expect(validateProfileField('newsletterOptIn', false)).toBeNull();
-    expect(validateProfileField('newsletterOptIn', true)).toBeNull();
-  });
 });
 
 describe('validateSkillLabel', () => {

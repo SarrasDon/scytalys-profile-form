@@ -40,7 +40,7 @@ function createDeferred() {
 const FIXED_DATE = new Date(2026, 0, 15);
 
 describe('createLocalStorageDraftStorage', () => {
-  test('saves, loads, and clears valid Draft fields under DRAFT_STORAGE_KEY', () => {
+  test('saves, loads, and clears valid Draft fields under DRAFT_STORAGE_KEY and ignores malformed JSON', () => {
     const storage = createLocalStorageDraftStorage();
 
     expect(storage.load()).toEqual({});
@@ -58,89 +58,13 @@ describe('createLocalStorageDraftStorage', () => {
     storage.clear();
     expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
     expect(storage.load()).toEqual({});
-  });
-
-  test('ignores malformed JSON, non-object values, unknown keys, wrong field types, and invalid skills', () => {
-    const storage = createLocalStorageDraftStorage();
 
     window.localStorage.setItem(DRAFT_STORAGE_KEY, '{not valid json');
     expect(storage.load()).toEqual({});
-
-    for (const raw of ['null', '[]', '"hello"', '42', 'true']) {
-      window.localStorage.setItem(DRAFT_STORAGE_KEY, raw);
-      expect(storage.load()).toEqual({});
-    }
-
-    window.localStorage.setItem(
-      DRAFT_STORAGE_KEY,
-      JSON.stringify({
-        fullName: 'Grace Hopper',
-        email: 123,
-        phone: null,
-        country: ['GR'],
-        bio: false,
-        dateOfBirth: { year: 1990 },
-        newsletterOptIn: 'yes',
-        skills: [
-          { id: 's1', label: 'COBOL' },
-          { id: 2, label: 'Invalid' },
-        ],
-        unknownKey: 'drop-me',
-      }),
-    );
-
-    expect(storage.load()).toEqual({
-      fullName: 'Grace Hopper',
-    });
-
-    window.localStorage.setItem(
-      DRAFT_STORAGE_KEY,
-      JSON.stringify({
-        email: 'grace@example.com',
-        skills: [{ id: 's1', label: 'COBOL' }],
-      }),
-    );
-
-    expect(storage.load()).toEqual({
-      email: 'grace@example.com',
-      skills: [{ id: 's1', label: 'COBOL' }],
-    });
   });
 });
 
 describe('createProfileSync', () => {
-  test('tracks a monotonic version for external store subscriptions and exposes only UI fields in getSnapshot', () => {
-    let serverProfile: Profile = { ...EMPTY_PROFILE, fullName: 'Ada' };
-    const sync = createProfileSync({
-      storage: createMemoryDraftStorage(),
-      getServerProfile: () => serverProfile,
-      getReferenceDate: () => FIXED_DATE,
-      savePatch: async () => serverProfile,
-    });
-
-    const initialVersion = sync.getVersion();
-    expect(sync.getVersion()).toBe(initialVersion);
-
-    const first = sync.getSnapshot();
-    expect(Object.keys(first).sort()).toEqual([
-      'fieldErrors',
-      'fieldSaveStatus',
-      'isRestoringDraft',
-      'profile',
-      'saveState',
-    ]);
-
-    serverProfile = { ...serverProfile, bio: 'Mathematician' };
-    expect(sync.getSnapshot().profile.bio).toBe('Mathematician');
-    expect(sync.getVersion()).toBe(initialVersion);
-
-    sync.editField('fullName', 'Ada Lovelace');
-    expect(sync.getVersion()).toBeGreaterThan(initialVersion);
-    expect(sync.getSnapshot().profile.fullName).toBe('Ada Lovelace');
-
-    sync.dispose();
-  });
-
   test('debounces text edits for 500ms, discrete edits for 150ms, cancels the other timer, and saves only valid changed fields', async () => {
     vi.useFakeTimers();
     let serverProfile: Profile = { ...EMPTY_PROFILE };

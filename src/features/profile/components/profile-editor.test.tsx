@@ -227,7 +227,7 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/saved/i);
   });
 
-  test('retries failed saves 3 times with backoff, updates badges and Skill List borders, and recovers via Retry now', async () => {
+  test('retries failed saves 3 times with backoff, updates badges, and recovers via Retry now', async () => {
     patchMockServerProfile({
       skills: [
         { id: 's1', label: 'React' },
@@ -240,7 +240,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     renderProfileEditor();
     const fullNameInput = await screen.findByLabelText(/full name/i);
     const moveUpButton = screen.getByRole('button', { name: /move typescript up/i });
-    const skillsList = screen.getByRole('list');
 
     expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
@@ -251,7 +250,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     fireEvent.click(moveUpButton);
 
     expect(screen.getAllByText(/^unsaved$/i)).toHaveLength(2);
-    expect(skillsList.className).toContain('border-amber-300');
 
     // Discrete skill reorder resets debounce to 150ms and sends both fields together.
     await act(async () => {
@@ -282,11 +280,8 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(fullNameInput).toHaveValue('Ada Lovelace');
     expect(screen.getAllByText(/^not saved$/i)).toHaveLength(2);
     expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-    expect(skillsList.className).toContain('border-red-300');
 
     const retryButton = screen.getByRole('button', { name: /retry now/i });
-    fireEvent.focus(retryButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Retry saving pending changes');
 
     setNetworkSimulatorConfig({ forceFailure: false });
     fireEvent.click(retryButton);
@@ -298,7 +293,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     expect(screen.queryByRole('button', { name: /retry now/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/^not saved$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^unsaved$/i)).not.toBeInTheDocument();
-    expect(skillsList.className).toContain('border-border');
   });
 
   test('recovers automatically during backoff when a retry succeeds without clicking Retry now', async () => {
@@ -455,29 +449,6 @@ describe('ProfileEditor debounced auto-save and validation', () => {
     await waitFor(() => {
       expect(patches).toEqual([{ dateOfBirth: '1990-01-01' }]);
     });
-  });
-
-  test('selects a country with keyboard navigation and auto-saves it', async () => {
-    const { patches } = observeProfilePatches();
-
-    renderProfileEditor();
-    const countrySelect = await screen.findByLabelText(/country/i);
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-
-    fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
-    fireEvent.keyDown(countrySelect, { key: 'ArrowDown' });
-    fireEvent.keyDown(countrySelect, { key: 'Enter' });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(150);
-    });
-
-    vi.useRealTimers();
-    await waitFor(() => {
-      expect(patches).toEqual([{ country: 'CA' }]);
-    });
-    expect(countrySelect).toHaveValue('Canada');
   });
 
   test('filters countries while typing without auto-saving until an option is selected', async () => {

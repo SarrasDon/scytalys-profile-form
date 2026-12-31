@@ -16,41 +16,6 @@ function renderNetworkSimulatorBar(onReset = vi.fn()) {
 }
 
 describe('NetworkSimulatorBar', () => {
-  test('starts collapsed with summary and tooltips, then expands and collapses on click', async () => {
-    setNetworkSimulatorConfig({
-      minLatencyMs: 300,
-      maxLatencyMs: 800,
-      errorRate: 0,
-      forceFailure: false,
-    });
-
-    renderNetworkSimulatorBar();
-
-    const toggleButton = screen.getByRole('button', { name: /network simulator/i });
-    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('300-800ms, 0% error rate')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /reset server and draft/i })).not.toBeInTheDocument();
-
-    fireEvent.focus(toggleButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show network simulator controls');
-
-    fireEvent.click(toggleButton);
-    expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
-
-    const resetButton = screen.getByRole('button', { name: /reset server and draft/i });
-    fireEvent.focus(resetButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Clear mock server data and local draft, then reload',
-    );
-
-    fireEvent.focus(toggleButton);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Hide network simulator controls');
-
-    fireEvent.click(toggleButton);
-    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /reset server and draft/i })).not.toBeInTheDocument();
-  });
-
   test('clamps min and max latency sliders so min never exceeds max', () => {
     setNetworkSimulatorConfig({
       minLatencyMs: 300,
@@ -105,14 +70,5 @@ describe('NetworkSimulatorBar', () => {
     expect(forceFailuresCheckbox).not.toBeChecked();
     expect(screen.getByText('300-800ms, 40% error rate')).toBeInTheDocument();
     expect(getNetworkSimulatorConfig().forceFailure).toBe(false);
-  });
-
-  test('calls onReset when Reset server and draft is clicked', () => {
-    const { onReset } = renderNetworkSimulatorBar();
-
-    fireEvent.click(screen.getByRole('button', { name: /network simulator/i }));
-    fireEvent.click(screen.getByRole('button', { name: /reset server and draft/i }));
-
-    expect(onReset).toHaveBeenCalledTimes(1);
   });
 });

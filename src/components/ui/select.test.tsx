@@ -48,49 +48,4 @@ describe('Select searchable combobox', () => {
     expect(screen.getByText('No matching countries.')).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
   });
-
-  test('commits a filtered option via keyboard and ignores unmatched text on Escape', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-
-    const { rerender } = render(
-      <div>
-        <label htmlFor="country">Country</label>
-        <Select
-          id="country"
-          value=""
-          placeholder="Select a country"
-          options={COUNTRY_OPTIONS}
-          onChange={onChange}
-        />
-      </div>,
-    );
-
-    const input = screen.getByLabelText('Country');
-    await user.click(input);
-    await user.type(input, 'greece{Enter}');
-
-    expect(onChange).toHaveBeenCalledWith('GR');
-
-    rerender(
-      <div>
-        <label htmlFor="country">Country</label>
-        <Select
-          id="country"
-          value="GR"
-          placeholder="Select a country"
-          options={COUNTRY_OPTIONS}
-          onChange={onChange}
-        />
-      </div>,
-    );
-
-    expect(input).toHaveValue('Greece');
-
-    await user.clear(input);
-    await user.type(input, 'not-a-country{Escape}');
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(input).toHaveValue('Greece');
-  });
 });

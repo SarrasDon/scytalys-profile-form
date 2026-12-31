@@ -14,18 +14,18 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-white shadow-xs hover:bg-accent-hover focus:ring-accent/30',
+    'bg-accent text-accent-ink hover:bg-accent-hover focus-visible:ring-accent-ring/40',
   secondary:
-    'border border-border bg-white text-ink hover:bg-surface focus:ring-accent/20',
+    'border border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-subtle focus-visible:ring-accent-ring/30',
   danger:
-    'bg-red-600 text-white shadow-xs hover:bg-red-700 focus:ring-red-600/30',
+    'bg-danger text-white hover:bg-danger-hover focus-visible:ring-danger/40',
   ghost:
-    'text-ink hover:text-accent focus:ring-accent/20',
+    'text-ink hover:text-ink-muted focus-visible:ring-accent-ring/30',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'px-2.5 py-1.5',
-  md: 'px-3.5 py-2',
+  sm: 'min-h-8 rounded-md px-2.5 py-1 text-xs',
+  md: 'min-h-11 rounded-md px-3.5 py-1.5 text-sm sm:min-h-9',
 };
 
 export function Button({
@@ -39,12 +39,12 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const sizeClass = variant === 'ghost' ? '' : SIZE_CLASSES[size];
+  const sizeClass = variant === 'ghost' ? 'min-h-11 rounded-md px-2 -ml-2 text-sm sm:min-h-8' : SIZE_CLASSES[size];
   const button = (
     <button
       ref={ref}
       type={type}
-      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md text-xs font-semibold transition-colors focus:outline-none focus:ring-2 disabled:pointer-events-none disabled:opacity-40 ${VARIANT_CLASSES[variant]} ${sizeClass} ${className}`.trim()}
+      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold transition-[background-color,border-color,color,transform,opacity] active:scale-[0.98] active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40 ${VARIANT_CLASSES[variant]} ${sizeClass} ${className}`.trim()}
       {...props}
     >
       {children}

@@ -72,10 +72,10 @@ export function Select({
     >
       {({ open }) => {
         const borderClass = hasError
-          ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
+          ? 'border-status-error-text focus:border-status-error-text focus:ring-danger'
           : open
-            ? 'border-accent ring-2 ring-accent/20'
-            : 'border-border focus:border-accent focus:ring-accent/20';
+            ? 'border-accent-ring ring-1 ring-accent-ring'
+            : 'border-border hover:border-border-strong focus:border-accent-ring focus:ring-accent-ring';
 
         return (
           <div ref={containerRef} onBlur={handleContainerBlur} className="relative">
@@ -94,16 +94,16 @@ export function Select({
                 aria-required={required || undefined}
                 aria-invalid={hasError}
                 aria-describedby={describedBy}
-                className={`block h-[38px] w-full rounded-md border bg-white py-2 pl-3 pr-9 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${borderClass}`}
+                className={`block min-h-11 w-full rounded-md border bg-surface py-2 pl-3 pr-11 text-base text-ink placeholder:text-ink-placeholder transition-[border-color,box-shadow] focus:outline-none focus:ring-1 sm:min-h-9 sm:py-1.5 sm:pr-9 sm:text-sm ${borderClass}`}
               />
               <ComboboxButton
                 ref={toggleButtonRef}
                 aria-label="Toggle options"
-                className="absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-muted hover:text-ink"
+                className="absolute inset-y-0 right-0 flex min-w-11 items-center justify-center px-2.5 text-ink-muted hover:text-ink sm:min-w-9"
               >
                 <ChevronDownIcon
                   className={`h-4 w-4 shrink-0 transition-transform ${
-                    open ? 'rotate-180 text-accent' : ''
+                    open ? 'rotate-180 text-accent-text' : ''
                   }`}
                 />
               </ComboboxButton>
@@ -111,7 +111,7 @@ export function Select({
 
             <ComboboxOptions
               modal={false}
-              className="absolute z-20 mt-1.5 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-white p-1 shadow-lg focus:outline-none"
+              className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-md focus:outline-none"
             >
               {filteredOptions.length === 0 ? (
                 <div className="px-2.5 py-2 text-sm text-ink-muted">{emptyMessage}</div>
@@ -120,10 +120,10 @@ export function Select({
                   <ComboboxOption
                     key={option.value}
                     value={option}
-                    className="group flex w-full cursor-pointer items-center justify-between rounded-sm px-2.5 py-2 text-left text-sm text-ink transition-colors data-[focus]:bg-surface data-[selected]:bg-accent-soft data-[selected]:font-semibold data-[selected]:text-accent"
+                    className="group flex w-full cursor-pointer items-center justify-between rounded-sm px-2.5 py-2 text-left text-base text-ink transition-colors data-[focus]:bg-surface-subtle data-[selected]:bg-accent-soft data-[selected]:font-semibold data-[selected]:text-accent-text sm:py-1.5 sm:text-sm"
                   >
                     <span className="truncate">{option.label}</span>
-                    <CheckIcon className="hidden h-4 w-4 shrink-0 text-accent group-data-[selected]:block" />
+                    <CheckIcon className="hidden h-4 w-4 shrink-0 text-accent-text group-data-[selected]:block" />
                   </ComboboxOption>
                 ))
               )}

@@ -132,3 +132,23 @@ export function CheckIcon({ className = 'h-4 w-4', ...props }: IconProps) {
     </svg>
   );
 }
+
+export function AlertCircleIcon({ className = 'h-4 w-4', ...props }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 5.25v3.25" />
+      <circle cx="8" cy="11" r="0.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

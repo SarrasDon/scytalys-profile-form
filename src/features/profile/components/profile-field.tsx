@@ -32,9 +32,9 @@ interface ProfileFieldProps {
 
 export function getFieldInputClassName(hasError: boolean): string {
   const borderClass = hasError
-    ? 'border-red-600 focus:border-red-600 focus:ring-red-600/20'
-    : 'border-border focus:border-accent focus:ring-accent/20';
-  return `block w-full rounded-md border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:outline-none focus:ring-2 ${borderClass}`;
+    ? 'border-status-error-text focus:border-status-error-text focus:ring-danger'
+    : 'border-border hover:border-border-strong focus:border-accent-ring focus:ring-accent-ring';
+  return `block min-h-11 w-full rounded-md border bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-placeholder transition-[border-color,box-shadow] focus:outline-none focus:ring-1 sm:min-h-9 sm:py-1.5 sm:text-sm ${borderClass}`;
 }
 
 export function ProfileField({
@@ -59,12 +59,12 @@ export function ProfileField({
   };
 
   const labelElement = (
-    <label htmlFor={id} className="block text-xs font-semibold text-ink">
+    <label htmlFor={id} className="block text-sm font-semibold text-ink">
       {label}
       {required ? (
         <>
           {' '}
-          <span aria-hidden="true" className="text-red-600">
+          <span aria-hidden="true" className="text-status-error-text">
             *
           </span>
         </>
@@ -100,7 +100,7 @@ export function ProfileField({
         })}
       </div>
       {error ? (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-red-600">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-status-error-text">
           {error}
         </p>
       ) : hint ? (

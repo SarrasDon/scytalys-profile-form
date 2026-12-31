@@ -12,7 +12,7 @@ export function App() {
 
   return (
     <AppProvider>
-      <div className="min-h-screen pb-24">
+      <div className="min-h-screen pb-40 sm:pb-28">
         <ProfileEditor />
         <NetworkSimulatorBar onReset={handleReset} />
       </div>

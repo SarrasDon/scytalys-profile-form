@@ -44,6 +44,7 @@ We worked through the design in short interview rounds before writing code.
 - Simulated Server state and client Drafts use separate `localStorage` keys (`scytalys:mock-server:profile` and `scytalys:client-draft:profile`), matching MSW guidance for small persisted mock state.
 - We applied four engineering rules during setup: a fast tracked Git `pre-push` hook (`typecheck`, `lint`, `check:deps`, and `test`), compact Vitest output (`dot` reporter and `silent: 'passed-only'`), comments explaining only why, and tests focused on application behavior rather than third-party library internals.
 - We used [ste80-humanizer](https://github.com/Dodaios/ste80-humanizer) and [unslop](https://github.com/cursor/plugins/tree/main/pstack/skills/unslop) to keep documentation and status text in plain English.
+- We refined the monochrome hairline utility layout, color contrast, light and dark appearance support, touch targets, reduced-motion handling, and semantic status icons with guidance from [apple-design-skill](https://github.com/dickwu/apple-design-skill) and [unslop-anything](https://github.com/erkamyaman/unslop-anything).
 
 ## Tools
 

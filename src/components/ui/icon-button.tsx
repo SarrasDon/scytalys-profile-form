@@ -14,9 +14,9 @@ export interface IconButtonProps
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   default:
-    'text-ink-muted hover:border-border hover:bg-white hover:text-ink focus:ring-accent/20',
+    'text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:ring-accent-ring/30',
   danger:
-    'text-ink-muted hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:ring-red-600/20',
+    'text-ink-muted hover:bg-status-error-bg hover:text-status-error-text focus-visible:ring-danger/30',
 };
 
 export function IconButton({
@@ -36,7 +36,7 @@ export function IconButton({
         ref={ref}
         type={type}
         aria-label={label}
-        className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-transparent transition-colors focus:outline-none focus:ring-2 disabled:pointer-events-none disabled:opacity-35 ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+        className={`inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-transparent transition-[background-color,color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-35 sm:h-7 sm:w-7 ${VARIANT_CLASSES[variant]} ${className}`.trim()}
         {...props}
       >
         {children}

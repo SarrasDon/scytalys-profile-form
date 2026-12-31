@@ -50,7 +50,7 @@ See `CODING_STANDARDS.md` for review-stage style and component conventions.
 ## Verification and workflow
 
 - During edits, run `./node_modules/.bin/vitest run <test-file> --bail 1` and `node --run typecheck` inside the sandbox so checks do not hit blocked `~/.npmrc` reads.
-- Before the final commit, run `npm run verify && npm run build`. That command runs `typecheck`, `oxlint --deny-warnings`, `check:deps`, Vitest, and the Vite production build.
+- Before the final commit, run `node --run typecheck && node --run lint && node --run check:deps && node --run test && node --run build` inside the sandbox (the composite `npm run verify` script calls `npm run` internally and hits blocked `~/.npmrc` reads).
 - Playwright (`npm run test:e2e`) needs `BypassSandbox: true` to bind its local preview server.
 - Confirm that test runs actually execute tests instead of passing with zero selected or skipped tests.
 - Build features with `/tdd`. Confirm public test seams with the user first, then implement one failing test and minimal passing slice at a time. Run one combined review pass before the final commit covering spec, standards, and simplicity cuts.

@@ -11,3 +11,4 @@ Review-stage conventions for `scytalys-profile-form`. Automated checks (`typeche
 - Check runtime built-ins, `usehooks-ts`, and installed headless UI libraries before writing custom helpers or widgets.
 - Never monkey-patch third-party library internals when a public API or a simpler domain rule solves the problem.
 - Write zero comments by default. Add a comment only to explain why a non-obvious domain rule or concurrency invariant exists.
+- Test user-visible functionality and domain invariants only. Do not assert Tailwind class names, raw DOM nesting, third-party UI library behavior (such as Radix Tooltip or Headless UI), thin pass-through wrappers, or duplicate helper payload matrices.

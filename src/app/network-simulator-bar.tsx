@@ -109,7 +109,7 @@ export function NetworkSimulatorBar({ onReset }: NetworkSimulatorBarProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                tooltip="Clear mock server data and local draft, then reload"
+                tooltip="Clear Simulated Server data and local Draft, then reload"
                 onClick={onReset}
               >
                 <RefreshIcon className="h-3.5 w-3.5" />
